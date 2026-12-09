@@ -750,21 +750,293 @@ mod tests {
             .spawn(EnemyKind::BeamLancer, 500.0, 500.0, 10.0, 0.0, 13.0)
             .unwrap();
         w.enemies.ai_state[0] = 1;
+        w.enemies
+            .spawn(
+                EnemyKind::FinalBossMonolith,
+                500.0,
+                210.0,
+                85000.0,
+                75000.0,
+                46.0,
+            )
+            .unwrap();
         crate::render_pack::pack_world_instances(&mut w);
         let instances = &w.gpu_instances[..w.gpu_instance_len];
         assert_eq!(
             instances
                 .iter()
+                .filter(|g| {
+                    g.shape_flags >> 16 == 1 && g.shape_flags & 255 == ShapeId::TelegraphBeam as u32
+                })
+                .count(),
+            96
+        );
+        assert!(instances.iter().any(|g| {
+            g.shape_flags >> 16 == 2 && g.shape_flags & 255 == ShapeId::Chevron as u32
+        }));
+        assert_eq!(
+            instances
+                .iter()
                 .filter(|i| i.shape_flags >> 16 == 3)
                 .count(),
-            MAX_BULLETS + 2
+            MAX_BULLETS + 2 + 4
         );
         assert!(instances
             .windows(2)
             .all(|pair| pair[0].shape_flags >> 16 <= pair[1].shape_flags >> 16));
         assert!(instances
             .iter()
-            .all(|i| i.rgba_packed != COL_THREAT_CRIMSON || i.shape_flags >> 16 == 3));
+            .all(|i| i.rgba_packed & 0xFF_FFFF != COL_THREAT_CRIMSON & 0xFF_FFFF
+                || i.shape_flags >> 16 == 3));
+    }
+
+    #[test]
+    fn boss_stays_clear_of_top_hud_band() {
+        use crate::config::{ARENA_H, ARENA_W, FIXED_DT};
+        let mut w = combat_test_world();
+        w.player_y = 24.0;
+        let mid = w
+            .enemies
+            .spawn(EnemyKind::MidBossHexWeaver, 5.0, 80.0, 3200.0, 0.0, 34.0)
+            .unwrap();
+        let boss = w
+            .enemies
+            .spawn(
+                EnemyKind::FinalBossMonolith,
+                ARENA_W - 5.0,
+                215.0,
+                900.0,
+                0.0,
+                46.0,
+            )
+            .unwrap();
+        assert_eq!((w.enemies.x[mid], w.enemies.y[mid]), (150.0, 210.0));
+        assert_eq!(w.enemies.x[boss], ARENA_W - 150.0);
+
+        // Force a real phase-3 dash over the top boundary; it must end on impact.
+        w.enemies.hp[boss] = 400.0;
+        w.enemies.ai_state[boss] = 3;
+        w.enemies.aux_angle[boss] = -core::f32::consts::FRAC_PI_2;
+        w.enemies.state_timer[boss] = 107.0 * FIXED_DT;
+        w.step(InputFrame::default(), true);
+        assert_eq!(w.enemies.y[boss], 210.0);
+        assert_eq!(w.enemies.state_timer[boss], 0.0);
+        assert_eq!(
+            w.gpu_instances[..w.gpu_instance_len]
+                .iter()
+                .filter(|g| {
+                    g.shape_flags >> 16 == 3 && (g.x, g.y) == (w.enemies.x[boss], w.enemies.y[boss])
+                })
+                .count(),
+            4
+        );
+
+        for tick in 0..480 {
+            // Alternate chasing the top and bottom corners; also test shielded cruise.
+            if tick == 240 {
+                w.player_x = ARENA_W - 24.0;
+                w.player_y = ARENA_H - 24.0;
+                w.enemies.shield[boss] = 1.0;
+            }
+            w.step(InputFrame::default(), false);
+            for i in [mid, boss] {
+                assert!((150.0..=ARENA_W - 150.0).contains(&w.enemies.x[i]));
+                assert!((210.0..=ARENA_H - 130.0).contains(&w.enemies.y[i]));
+            }
+        }
+    }
+
+    #[test]
+    fn opening_calibration_cluster_enables_early_chain() {
+        use crate::protocol::INPUT_SNAP;
+        let mut w = World::new(20261209, ChassisId::Vectra01);
+        let mut snapped = false;
+        for _ in 0..1250 {
+            let mut input = InputFrame::default();
+            // Strafe briefly, use default player auto-fire, then Snap toward the
+            // cluster of actual drops. No injected enemies, shards or XP.
+            if w.tick < 19 {
+                input.move_y = -1.0;
+            }
+            if !snapped && w.shards.len >= 6 {
+                let (x, y) = (w.player_x, w.player_y);
+                let mut target = None;
+                for i in 0..w.shards.len {
+                    let (sx, sy) = (w.shards.x[i], w.shards.y[i]);
+                    if (sx - x).hypot(sy - y) > 280.0 {
+                        continue;
+                    }
+                    let close = (0..w.shards.len)
+                        .filter(|&j| (w.shards.x[j] - sx).hypot(w.shards.y[j] - sy) <= 82.0)
+                        .count();
+                    if close >= 6 {
+                        target = Some((sx - x, sy - y));
+                        break;
+                    }
+                }
+                if let Some((dx, dy)) = target {
+                    let d = dx.hypot(dy);
+                    input.move_x = dx / d;
+                    input.move_y = dy / d;
+                    input.flags = INPUT_SNAP;
+                    snapped = true;
+                }
+            }
+            let old_tick = w.tick;
+            w.step(input, false);
+            if w.phase == GamePhase::LevelUp {
+                w.choose_upgrade(0);
+            }
+            if old_tick == w.tick {
+                continue;
+            }
+            if w.tick == 12 {
+                assert!(w.lattice.max_strain > 0.0);
+            }
+            if w.tick == 90 || w.tick == 300 {
+                let fresh = (0..w.enemies.len).filter(|&i| w.enemies.max_hp[i] == 8.0);
+                assert!(fresh.clone().count() >= 7);
+                let in_comfort_zone = fresh
+                    .filter(|&i| {
+                        let distance =
+                            (w.enemies.x[i] - w.player_x).hypot(w.enemies.y[i] - w.player_y);
+                        (260.0..=340.0).contains(&distance)
+                    })
+                    .count();
+                assert_eq!(in_comfort_zone, 7);
+            }
+            if w.tick == 15 * 60 {
+                assert!(
+                    snapped && w.hud.max_chain_record >= 6,
+                    "chain record: {}",
+                    w.hud.max_chain_record
+                );
+            }
+            if w.tick == 16 * 60 - 1 {
+                assert_eq!(w.arena_event_bits(), 0);
+            }
+            if w.tick == 16 * 60 {
+                assert_eq!(w.arena_event_bits(), 1);
+                return;
+            }
+        }
+        panic!("opening run ended at tick {}", w.tick);
+    }
+
+    #[test]
+    fn skilled_bot_interacts_with_refraction_gate() {
+        use crate::protocol::AudioEventKind;
+        let mut w = World::new(20261209, ChassisId::Vectra01);
+        w.disable_visuals();
+        w.bot_profile = BotProfile::Skilled;
+        for _ in 0..60 * 180 {
+            w.step(InputFrame::default(), false);
+            if w.audio_events[..w.audio_event_len]
+                .iter()
+                .any(|ev| ev.kind == AudioEventKind::GateShattered as u32)
+            {
+                assert!(w.tick > 960 && w.tick < 960 + crate::arena_events::EVENT_LIFE);
+                return;
+            }
+        }
+        panic!("Skilled missed the first gate on seed 20261209");
+    }
+
+    #[test]
+    fn skilled_bounty_aim_respects_danger_and_expiry() {
+        use crate::arena_events::Bounty;
+        use crate::bot::compute_bot_input;
+        let mut w = combat_test_world();
+        w.tick = 1000;
+        let (x, y) = (w.player_x, w.player_y);
+        let b = Bounty {
+            x: x + 300.0,
+            y,
+            hp: 100.0,
+            max_hp: 100.0,
+            expires: w.tick + 10,
+        };
+        w.arena_events.bounty = Some(b);
+        let input = compute_bot_input(&w, BotProfile::Skilled);
+        assert_eq!((input.aim_x, input.aim_y), (b.x, b.y));
+        assert!(input.move_x > 0.9);
+        w.bullets
+            .spawn(
+                BulletTeam::Enemy,
+                0,
+                x + 74.0,
+                y,
+                -320.0,
+                0.0,
+                1.0,
+                4.0,
+                20,
+                1,
+            )
+            .unwrap();
+        let input = compute_bot_input(&w, BotProfile::Skilled);
+        assert_ne!((input.aim_x, input.aim_y), (b.x, b.y));
+        w.bullets.clear();
+        w.tick = b.expires;
+        let input = compute_bot_input(&w, BotProfile::Skilled);
+        assert_ne!((input.aim_x, input.aim_y), (b.x, b.y));
+    }
+
+    #[test]
+    fn snap_slash_distinguishes_ignition_and_expires() {
+        use crate::config::PLAYER_GRAZE_R;
+        use crate::protocol::{pack_shape_flags, FLAG_HOLLOW, INPUT_SNAP};
+        use crate::render_pack::pack_world_instances;
+        use crate::trails::SNAP_SLASH_TICKS;
+
+        for detonated in [false, true] {
+            let mut w = combat_test_world();
+            let (x, y) = (w.player_x, w.player_y);
+            if detonated {
+                w.shards.spawn(x + 110.0, y, 0.0, 0.0, 1.0).unwrap();
+                pack_world_instances(&mut w);
+                assert!(w.gpu_instances[..w.gpu_instance_len].iter().any(|g| {
+                    g.shape_flags >> 16 == 2
+                        && g.scale == w.loadout.snap_radius()
+                        && g.rgba_packed & 0xFFFFFF == 0x74C6F0
+                }));
+            }
+            w.step(
+                InputFrame {
+                    move_x: 1.0,
+                    flags: INPUT_SNAP,
+                    ..InputFrame::default()
+                },
+                true,
+            );
+            let slash = w.trail.last_snap.unwrap();
+            assert_eq!(slash.detonated, detonated);
+            assert_eq!(slash.to, (w.player_x, w.player_y));
+            let beam = |w: &World| {
+                w.gpu_instances[..w.gpu_instance_len]
+                    .iter()
+                    .find(|g| {
+                        g.shape_flags >> 16 == 2
+                            && g.shape_flags & 255 == ShapeId::TelegraphBeam as u32
+                            && g.scale > 58.0
+                    })
+                    .copied()
+            };
+            assert_eq!(
+                beam(&w).unwrap().rgba_packed & 0xFFFFFF,
+                if detonated { 0x86D7F7 } else { 0xEFFB8A }
+            );
+            w.tick = slash.tick + SNAP_SLASH_TICKS - 1;
+            pack_world_instances(&mut w);
+            assert!(beam(&w).is_some());
+            w.tick += 1;
+            pack_world_instances(&mut w);
+            assert!(beam(&w).is_none());
+            assert!(w.gpu_instances[..w.gpu_instance_len].iter().any(|g| {
+                g.scale == PLAYER_GRAZE_R
+                    && g.shape_flags == pack_shape_flags(ShapeId::ShockRing, FLAG_HOLLOW, 2)
+            }));
+        }
     }
 
     #[test]
@@ -773,7 +1045,7 @@ mod tests {
         use crate::config::{ARENA_H, ARENA_W, FIXED_DT};
         use crate::protocol::{AudioEventKind, INPUT_SNAP};
         let mut w = combat_test_world();
-        w.tick = 30 * 60 - 1;
+        w.tick = 16 * 60 - 1;
         w.step(InputFrame::default(), true);
         let g = w.arena_events.gates[0];
         assert_eq!(g.expires, w.tick + EVENT_LIFE);

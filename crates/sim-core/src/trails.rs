@@ -7,11 +7,22 @@ pub(crate) struct Ghost {
     pub tick: u32,
 }
 
+pub(crate) const SNAP_SLASH_TICKS: u32 = 18;
+
+#[derive(Clone, Copy)]
+pub(crate) struct SnapSlash {
+    pub from: (f32, f32),
+    pub to: (f32, f32),
+    pub tick: u32,
+    pub detonated: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct Trail {
     pub history: [Ghost; 10],
     cursor: usize,
     pub snap_path: [Ghost; 6],
+    pub last_snap: Option<SnapSlash>,
 }
 
 impl Trail {
@@ -28,7 +39,20 @@ impl Trail {
         }
     }
 
-    pub fn snap(&mut self, tick: u32, from: (f32, f32), to: (f32, f32), angle: f32) {
+    pub fn snap(
+        &mut self,
+        tick: u32,
+        from: (f32, f32),
+        to: (f32, f32),
+        angle: f32,
+        detonated: bool,
+    ) {
+        self.last_snap = Some(SnapSlash {
+            from,
+            to,
+            tick,
+            detonated,
+        });
         for (i, ghost) in self.snap_path.iter_mut().enumerate() {
             let t = (i + 1) as f32 / 7.0;
             *ghost = Ghost {

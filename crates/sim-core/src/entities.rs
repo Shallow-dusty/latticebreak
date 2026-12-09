@@ -1,6 +1,10 @@
 //! Pre-allocated Structure-of-Arrays (SoA) entity pools (0 runtime heap allocations).
 
-use crate::config::{MAX_BULLETS, MAX_ENEMIES, MAX_PARTICLES, MAX_SHARDS, SHARD_LIFETIME_TICKS};
+use crate::config::{
+    ARENA_H, ARENA_W, MAX_BULLETS, MAX_ENEMIES, MAX_PARTICLES, MAX_SHARDS, SHARD_LIFETIME_TICKS,
+};
+
+pub(crate) const ENEMY_MARGIN: f32 = 16.0;
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +19,20 @@ pub enum EnemyKind {
 }
 
 impl EnemyKind {
+    pub(crate) fn movement_bounds(self) -> (f32, f32, f32, f32) {
+        match self {
+            Self::MidBossHexWeaver | Self::FinalBossMonolith => {
+                (150.0, ARENA_W - 150.0, 210.0, ARENA_H - 130.0)
+            }
+            _ => (
+                ENEMY_MARGIN,
+                ARENA_W - ENEMY_MARGIN,
+                ENEMY_MARGIN,
+                ARENA_H - ENEMY_MARGIN,
+            ),
+        }
+    }
+
     pub fn from_u8(v: u8) -> Self {
         match v {
             0 => Self::SwarmDrifter,
@@ -95,8 +113,17 @@ impl EnemyPool {
         }
         let i = self.len;
         self.len += 1;
-        self.x[i] = x;
-        self.y[i] = y;
+        if matches!(
+            kind,
+            EnemyKind::MidBossHexWeaver | EnemyKind::FinalBossMonolith
+        ) {
+            let (min_x, max_x, min_y, max_y) = kind.movement_bounds();
+            self.x[i] = x.clamp(min_x, max_x);
+            self.y[i] = y.clamp(min_y, max_y);
+        } else {
+            self.x[i] = x;
+            self.y[i] = y;
+        }
         self.vx[i] = 0.0;
         self.vy[i] = 0.0;
         self.hp[i] = hp;

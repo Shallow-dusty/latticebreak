@@ -119,7 +119,7 @@
       /* Boss HP bar (subtle top-center beneath timer) */
       #boss-bar {
         position: fixed;
-        top: 66px;
+        top: min(58px, 8.5dvh);
         left: 50%;
         transform: translateX(-50%);
         width: min(460px, 60vw);
@@ -280,7 +280,7 @@
       <div id="arena-signal" class="hidden"></div>
       <div id="chain-banner" class="hidden" aria-hidden="true"></div>
       <div id="flight-deck" class="hidden">
-        <div id="onboarding">WASD MOVE · LET SHARDS CLUSTER · SPACE TO SNAP-DETONATE</div>
+        <div id="onboarding" class="dismissed"></div>
         <div id="build-strip" aria-label="Equipped build"></div>
       </div>
       <div id="overlay" class="hidden">

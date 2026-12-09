@@ -93,10 +93,17 @@ body.at-title canvas { animation: title-breathe 6s ease-in-out infinite alternat
 #arena-signal { position: fixed; z-index: 11; top: min(17vh,106px); right: clamp(8px,2vw,24px); pointer-events: none; color: #e5cca2; font-size: clamp(8px,.9vw,11px); letter-spacing: .075em; background: #0e1322d6; padding: 4px 6px; border-right: 2px solid #d1b078; }
 #chain-banner { border-block: 1px solid #f0c67464; padding: 5px 24px; background: linear-gradient(90deg,transparent,#332a1fcd 22%,#332a1fcd 78%,transparent); }
 #chain-banner.flash { animation: banner-in .42s cubic-bezier(.12,.7,.18,1) both; }
+/* While the boss instruments are up, keep transient banners out of the boss's top lane. */
+#boss-bar:not(.hidden) ~ #chain-banner { top: auto; bottom: max(33px, 5dvh); }
 @keyframes banner-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 #flight-deck { position: fixed; z-index: 11; bottom: 8px; left: 50%; translate: -50% 0; pointer-events: none; display: grid; justify-items: center; width: min(100% - 12px,660px); }
-#onboarding { white-space: nowrap; color: #c4d9df; font-size: clamp(7px, .97vw, 11px); letter-spacing: .08em; background: #0a111cdd; padding: 5px 9px; margin-bottom: 4px; transition: opacity .45s; }
+#onboarding { text-align: center; color: #c4d9df; font-size: clamp(8px, .97vw, 11px); letter-spacing: .08em; background: #0a111cdd; padding: 5px 9px; margin-bottom: 4px; transition: opacity .45s; }
+#onboarding[data-stage="linked"], #onboarding[data-stage="confirmed"] { color: #f7d786; border-bottom: 1px solid #f0c67488; }
+#onboarding[data-stage="linked"]:not(.dismissed) { animation: hint-linked 1.5s ease-in-out infinite alternate; }
+#onboarding[data-stage="confirmed"]:not(.dismissed) { animation: hint-confirmed .42s ease-out; }
 #onboarding.dismissed { opacity: 0; }
+@keyframes hint-linked { to { text-shadow: 0 0 8px #f7d78bb3; } }
+@keyframes hint-confirmed { from { background-color: #67502d; text-shadow: 0 0 9px #fff0bd; } }
 #build-strip { display: flex; align-items: center; gap: 3px; white-space: nowrap; height: min(2.5dvh,21px); border: 1px solid #91aebd5e; padding-inline: 4px; }
 .build-token { display: inline-flex; align-items: center; gap: 3px; padding: 0 2px; min-width: 0; color: #adeadf; font-size: clamp(6px,1.18dvh,9px); letter-spacing: .07em; }
 .build-token.evo { color: #f0cf89; }
@@ -144,6 +151,6 @@ dialog.modal::backdrop { background: #070a13a8; backdrop-filter: blur(5px); }
   .end-actions { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {
-  body.at-title canvas, #chain-banner.flash { animation: none; }
+  body.at-title canvas, #chain-banner.flash, #onboarding[data-stage]:not(.dismissed) { animation: none; }
   .chassis-card, .card, #onboarding { transition: none; }
 }

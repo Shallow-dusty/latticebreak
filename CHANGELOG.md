@@ -2,6 +2,15 @@
 
 All notable project milestones are recorded here. Pending items live in [ROADMAP.md](ROADMAP.md); current verified boundaries live in [STATUS.md](STATUS.md).
 
+## [0.3.1] — 2026-12-09 (Milestone M2.5 · Readability, First-Minute Loop & Boss Presence)
+
+### Added & Improved
+- **0.1s Hero Lock-On & Warm/Cool Visual Separation (`config.rs`, `render_pack.rs`, `shaders.ts`)**: Upgraded the player from a single 13px diamond to a 4-layer electric-cyan interceptor (permanent `PLAYER_GRAZE_R` tactical halo, forward `Chevron` hull with white core, 5.5px hitbox dot, and Layer-2 58px aim sightline); made Snap ring turn molten gold when shards are armed and shrink smoothly during cooldown; shifted `PrismSplitter` / `ShardSiphon` to saturated magenta/violet so enemies never wash out white against the player.
+- **Core Loop Visual Storytelling (`trails.rs`, `render_pack.rs`, `world.rs`)**: Brightened and elongated friendly bolts; added an 18-tick Layer-2 **Phase-Snap Slash Beam** connecting dash origin to destination (gold when detonating, cyan when repositioning) plus intensified golden Snap-Link previews for `>= 4` shard clusters.
+- **First-20-Second "Aha!" Loop (`world.rs`, `arena_events.rs`, `hud.ts`)**: Added an opening `tick == 12` lattice pulse wave, compact Act I calibration drifter clusters at `1.5s` and `5.0s`, moved the first Refraction Gate to `0:16` (`960 ticks`), and upgraded human onboarding to a 3-stage reactive prompt (`collect` → gold pulsing `linked` → `confirmed` only after achieving `maxChainRecord >= 6`, `45s` fallback).
+- **Boss Top-HUD Clamp, Composite Silhouette & Bot Gate Steering (`world.rs`, `render_pack.rs`, `bot.rs`)**: Clamped `MidBossHexWeaver` and `FinalBossMonolith` strictly below the top HUD band (`y >= 210.0`), layered 3 counter-rotating obsidian/crimson/gold plates inside `FinalBossMonolith`'s 6-segment shield ring, and taught `Skilled` Bot safe Refraction Gate & Anomaly Bounty steering.
+- **Verification**: Expanded Rust test suite to **21/21 PASS**, verified 60-run Monte Carlo balance (`Casual 10%`, `Balanced 45%`, `Skilled 95%`, `0` NaN), `55.1 KB` gzip WASM, `504 KB` itch.io ZIP, and 4-scene live Chrome visual captures.
+
 ## [0.3.0] — 2026-12-09 (Milestone M2 · Commercial Polish, Arena Events & Dynamic Audio)
 
 ### Added

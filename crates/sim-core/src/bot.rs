@@ -95,6 +95,7 @@ pub fn compute_bot_input(w: &World, profile: BotProfile) -> InputFrame {
     let mut aim = (px + desired.0 * 200.0, py + desired.1 * 200.0);
     let mut aim_score = f32::INFINITY;
     let mut imminent = false;
+    let mut objective_unsafe = false;
     for i in 0..w.enemies.len {
         let (x, y) = (w.enemies.x[i], w.enemies.y[i]);
         let dx = x - px;
@@ -120,6 +121,7 @@ pub fn compute_bot_input(w: &World, profile: BotProfile) -> InputFrame {
         if d2 < (r + 12.0).powi(2) {
             imminent = true;
         }
+        objective_unsafe |= skilled && d2 < (r + 28.0).powi(2);
         if d2 < 210.0 * 210.0 && count < 48 {
             threat[count] = (x, y, w.enemies.vx[i], w.enemies.vy[i], r);
             count += 1;
@@ -142,6 +144,7 @@ pub fn compute_bot_input(w: &World, profile: BotProfile) -> InputFrame {
                 if along > -25.0 && along < beam + 55.0 && across.abs() < 65.0 {
                     let sign = if across < 0.0 { -1.0 } else { 1.0 };
                     desired = (-s * sign, c * sign);
+                    objective_unsafe = true;
                     // Fill with samples along the ray so the heading scorer avoids stepping back onto it.
                     for delta in [-75.0, 0.0, 75.0] {
                         if count < 48 {
@@ -156,11 +159,21 @@ pub fn compute_bot_input(w: &World, profile: BotProfile) -> InputFrame {
     }
 
     for i in 0..w.bullets.len {
-        if w.bullets.team[i] != 1 || count == threat.len() {
+        if w.bullets.team[i] != 1 || w.bullets.ttl[i] == 0 {
             continue;
         }
         let (x, y) = (w.bullets.x[i], w.bullets.y[i]);
-        let d2 = (x - px).powi(2) + (y - py).powi(2);
+        let (rx, ry) = (x - px, y - py);
+        let d2 = rx * rx + ry * ry;
+        if skilled && d2 < 190.0_f32.powi(2) {
+            let (vx, vy) = (w.bullets.vx[i], w.bullets.vy[i]);
+            let t = (-(rx * vx + ry * vy) / (vx * vx + vy * vy).max(1.0)).clamp(0.0, 0.18);
+            objective_unsafe |= d2 < 50.0_f32.powi(2)
+                || (rx + vx * t).powi(2) + (ry + vy * t).powi(2) < 36.0_f32.powi(2);
+        }
+        if count == threat.len() {
+            continue;
+        }
         let bullet_notice = if skilled || casual {
             190.0_f32
         } else {
@@ -178,6 +191,33 @@ pub fn compute_bot_input(w: &World, profile: BotProfile) -> InputFrame {
                 w.bullets.radius[i] + if skilled { 23.0 } else { 17.0 },
             );
             count += 1;
+        }
+    }
+
+    // Objectives change intent, never bypass the heading scorer or emergency Snap.
+    if skilled && !objective_unsafe {
+        if let Some(b) = w
+            .arena_events
+            .bounty
+            .filter(|b| b.expires > w.tick && b.hp > 0.0)
+        {
+            let (dx, dy) = (b.x - px, b.y - py);
+            let d2 = dx * dx + dy * dy;
+            if d2 < 580.0_f32.powi(2) {
+                aim = (b.x, b.y);
+                if d2 > 135.0_f32.powi(2) {
+                    desired = norm(dx, dy);
+                }
+            }
+        }
+        let mut nearest = 740.0_f32.powi(2);
+        for g in w.arena_events.gates.iter().filter(|g| g.expires > w.tick) {
+            let (dx, dy) = (g.x - px, g.y - py);
+            let d2 = dx * dx + dy * dy;
+            if d2 < nearest {
+                nearest = d2;
+                desired = norm(dx, dy);
+            }
         }
     }
 

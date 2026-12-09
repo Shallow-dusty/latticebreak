@@ -2,6 +2,12 @@ import { CODEX } from "./codexData";
 import type { HudSnapshot, UpgradeChoice } from "../wasmBridge";
 
 const ACT_ROMAN = ["I", "II", "III", "IV", "∞"];
+const ONBOARDING_LIMIT = 45 * 60;
+const ONBOARDING_TEXT = {
+  collect: "WASD MOVE · AIM TO SHOOT · DEFEAT FOES TO DROP CYAN SHARDS",
+  linked: "SHARDS LINKED — PRESS [SPACE] TO PHASE-SNAP & CHAIN-DETONATE",
+  confirmed: "CHAIN DETONATION ARMED — CLEAR BULLETS & BUILD OVERCLOCK",
+};
 
 export class HudController {
   private readonly hpPips = document.getElementById("hp-pips")!;
@@ -18,6 +24,7 @@ export class HudController {
 
   private lastPhase = -1;
   private chainTick = -1;
+  private confirmUntil = -1;
   private eventUntil = -1;
   private lastLevel = -1;
   private buildBits = -1;
@@ -36,7 +43,9 @@ export class HudController {
     this.lastChain = 0;
     this.banner.classList.add("hidden");
     this.banner.classList.remove("flash");
+    this.confirmUntil = -1;
     this.hints.classList.add("dismissed");
+    delete this.hints.dataset.stage;
   }
 
   setFlightVisible(visible: boolean): void {
@@ -47,7 +56,16 @@ export class HudController {
 
   updateDeck(h: HudSnapshot, demo: boolean, buildBits: number, arenaBits: number): void {
     const flying = h.phase === 1 || h.phase === 5;
-    this.hints.classList.toggle("dismissed", demo || !flying || h.tick >= 720 || h.maxChainRecord > 0);
+    if (!demo && h.tick < ONBOARDING_LIMIT && h.maxChainRecord >= 6 && this.confirmUntil < 0) {
+      this.confirmUntil = h.tick + 120;
+    }
+    const stage = this.confirmUntil >= 0 ? "confirmed" : h.activeShards >= 5 ? "linked" : "collect";
+    const expired = h.tick >= (this.confirmUntil >= 0 ? this.confirmUntil : ONBOARDING_LIMIT);
+    this.hints.classList.toggle("dismissed", demo || !flying || expired);
+    if (this.hints.dataset.stage !== stage) {
+      this.hints.dataset.stage = stage;
+      this.hints.textContent = ONBOARDING_TEXT[stage];
+    }
     if (this.buildBits !== buildBits) {
       this.buildBits = buildBits;
       const names = ["LN","SW","AW","MT","FK"];

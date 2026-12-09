@@ -9,7 +9,7 @@ use core::f32::consts::TAU;
 pub(crate) const EVENT_LIFE: u32 = 22 * 60;
 pub(crate) const GATE_HALF: f32 = 65.0;
 pub(crate) const BOUNTY_R: f32 = 31.0;
-const FIRST_GATE: u32 = 30 * 60;
+const FIRST_GATE: u32 = 16 * 60;
 const BOUNTY_TICKS: [u32; 2] = [165 * 60, 300 * 60];
 const GATE_BLAST: f32 = 280.0;
 

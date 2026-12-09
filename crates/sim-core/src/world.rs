@@ -23,7 +23,9 @@ use crate::config::{
     PLAYER_MOVE_SPEED, PLAYER_SNAP_DIST, PLAYER_SNAP_IFRAMES, RUN_DURATION_TICKS,
 };
 use crate::director::WaveDirector;
-use crate::entities::{BulletPool, BulletTeam, EnemyKind, EnemyPool, ParticleRing, ShardPool};
+use crate::entities::{
+    BulletPool, BulletTeam, EnemyKind, EnemyPool, ParticleRing, ShardPool, ENEMY_MARGIN,
+};
 use crate::lattice::WarpingLattice;
 use crate::protocol::{
     AudioEvent, AudioEventKind, GamePhase, GpuInstance, HudSnapshot, InputFrame, UpgradeChoice,
@@ -34,7 +36,6 @@ use crate::rng::Rng;
 use crate::spatial_hash::SpatialHash;
 use crate::trails::Trail;
 
-const ENEMY_MARGIN: f32 = 16.0;
 pub(crate) const ORBITER_CHARGE_TICKS: i32 = 33;
 pub(crate) const CHARGE_WARNING_TICKS: i32 = 36;
 const LANCER_DASH_TICKS: i32 = 27;
@@ -370,6 +371,7 @@ impl World {
             &mut self.enemies,
             &mut self.rng,
         );
+        self.opening_calibration();
         self.enemy_hash
             .rebuild(&self.enemies.x, &self.enemies.y, self.enemies.len);
         self.shard_hash
@@ -425,6 +427,46 @@ impl World {
         }
     }
 
+    fn opening_calibration(&mut self) {
+        match self.tick {
+            12 => {
+                let (x, y) = (self.player_x, self.player_y);
+                self.lattice.apply_explosive_force(x, y, 26.0, 280.0);
+                self.particles
+                    .emit(x, y, 0.0, 0.0, 48.0, 0.62, 0.0, COL_DECAY_CYAN, 7);
+            }
+            90 | 300 => {
+                // Spawn inward on one side of the player. Aim down the long axis of
+                // the arena so the full formation stays visible even from a corner.
+                let side = if self.player_x <= ARENA_W * 0.5 {
+                    1.0
+                } else {
+                    -1.0
+                };
+                let y = self.player_y.clamp(96.0, ARENA_H - 96.0);
+                for (dx, dy) in [
+                    (-26.0, 0.0),
+                    (-9.0, -24.0),
+                    (-9.0, 24.0),
+                    (10.0, -39.0),
+                    (10.0, 39.0),
+                    (26.0, -15.0),
+                    (26.0, 15.0),
+                ] {
+                    self.enemies.spawn(
+                        EnemyKind::SwarmDrifter,
+                        self.player_x + side * (296.0 + dx),
+                        y + dy,
+                        8.0,
+                        0.0,
+                        11.0,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn step_player(&mut self, input: InputFrame) {
         let mut mx = input.move_x;
         let mut my = input.move_y;
@@ -461,14 +503,6 @@ impl World {
             let prev_y = self.player_y;
             self.player_x = (self.player_x + dir_x * PLAYER_SNAP_DIST).clamp(24.0, ARENA_W - 24.0);
             self.player_y = (self.player_y + dir_y * PLAYER_SNAP_DIST).clamp(24.0, ARENA_H - 24.0);
-            if self.particles.enabled {
-                self.trail.snap(
-                    self.tick,
-                    (prev_x, prev_y),
-                    (self.player_x, self.player_y),
-                    dir_y.atan2(dir_x),
-                );
-            }
             self.player_iframes = PLAYER_SNAP_IFRAMES;
             self.snap_cooldown = self.loadout.snap_cooldown_ticks();
 
@@ -496,6 +530,16 @@ impl World {
                 &mut self.shards,
                 &self.shard_hash,
             );
+
+            if self.particles.enabled {
+                self.trail.snap(
+                    self.tick,
+                    (prev_x, prev_y),
+                    (self.player_x, self.player_y),
+                    dir_y.atan2(dir_x),
+                    ignited > 0,
+                );
+            }
 
             // Cooldown refund on big cluster snap (>=25 shards -> 45% refund!)
             if ignited >= 25 {
@@ -940,14 +984,15 @@ impl World {
             self.enemies.ky[i] *= 0.82;
             let x = self.enemies.x[i] + vx * FIXED_DT;
             let y = self.enemies.y[i] + vy * FIXED_DT;
-            self.enemies.x[i] = x.clamp(ENEMY_MARGIN, ARENA_W - ENEMY_MARGIN);
-            self.enemies.y[i] = y.clamp(ENEMY_MARGIN, ARENA_H - ENEMY_MARGIN);
-            let hit_wall = (vx < 0.0 && x <= ENEMY_MARGIN)
-                || (vx > 0.0 && x >= ARENA_W - ENEMY_MARGIN)
-                || (vy < 0.0 && y <= ENEMY_MARGIN)
-                || (vy > 0.0 && y >= ARENA_H - ENEMY_MARGIN);
+            let kind = EnemyKind::from_u8(self.enemies.kind[i]);
+            let (min_x, max_x, min_y, max_y) = kind.movement_bounds();
+            self.enemies.x[i] = x.clamp(min_x, max_x);
+            self.enemies.y[i] = y.clamp(min_y, max_y);
+            let hit_wall = (vx < 0.0 && x <= min_x)
+                || (vx > 0.0 && x >= max_x)
+                || (vy < 0.0 && y <= min_y)
+                || (vy > 0.0 && y >= max_y);
             if hit_wall {
-                let kind = EnemyKind::from_u8(self.enemies.kind[i]);
                 if kind == EnemyKind::BeamLancer && self.enemies.ai_state[i] == 2 {
                     self.end_lancer_dash(i);
                 } else if kind == EnemyKind::FinalBossMonolith

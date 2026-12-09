@@ -40,8 +40,8 @@ pub const SHARD_LIFETIME_TICKS: u32 = 8 * 60; // 8.0 seconds
 
 // Player Physics & Readability Core
 pub const PLAYER_MOVE_SPEED: f32 = 320.0;
-pub const PLAYER_HITBOX_R: f32 = 5.0;   // Forgiving bullet-hell inner core
-pub const PLAYER_VISUAL_R: f32 = 13.0;
+pub const PLAYER_HITBOX_R: f32 = 5.0; // Forgiving bullet-hell inner core
+pub const PLAYER_VISUAL_R: f32 = 18.5;
 pub const PLAYER_GRAZE_R: f32 = 28.0;
 pub const PLAYER_ABSORB_R: f32 = 96.0;
 pub const PLAYER_SNAP_DIST: f32 = 190.0;
@@ -60,16 +60,16 @@ pub const COL_DECAY_CYAN: u32 = rgba(0x5E, 0xEA, 0xD4, 0x5A);
 pub const COL_DECAY_GOLD: u32 = rgba(0xF0, 0xC6, 0x74, 0x66);
 
 // Tier 2: Player & Volatile Shard Economy
-pub const COL_PLAYER_CORE: u32 = rgba(0xF4, 0xF2, 0xEC, 0xFF);   // Bone Ivory
+pub const COL_PLAYER_CORE: u32 = rgba(0xFF, 0xFF, 0xFF, 0xFF);
 pub const COL_SHARD_DORMANT: u32 = rgba(0x5E, 0xEA, 0xD4, 0xEE); // Ice Cyan
-pub const COL_SHARD_ARMED: u32 = rgba(0xF0, 0xC6, 0x74, 0xFF);   // Molten Champagne Gold
-pub const COL_FRIENDLY_BOLT: u32 = rgba(0xC8, 0xF5, 0xEC, 0xEE);
+pub const COL_SHARD_ARMED: u32 = rgba(0xF0, 0xC6, 0x74, 0xFF); // Molten Champagne Gold
+pub const COL_FRIENDLY_BOLT: u32 = rgba(0x7B, 0xFC, 0xEB, 0xF5);
 
 // Tier 3: Lethal Threat Channel (EXCLUSIVE — NEVER used by friendly elements!)
 pub const COL_THREAT_CRIMSON: u32 = rgba(0xFF, 0x2E, 0x5B, 0xFF); // Laser Crimson (>=7.2:1 vs #07080F)
 pub const COL_ENEMY_DRIFTER: u32 = rgba(0xD9, 0x48, 0x6E, 0xFF);
-pub const COL_ENEMY_SPLITTER: u32 = rgba(0xF4, 0x72, 0xB6, 0xFF);
-pub const COL_ENEMY_SIPHON: u32 = rgba(0xC0, 0x84, 0xFC, 0xFF);   // Violet shard thief
+pub const COL_ENEMY_SPLITTER: u32 = rgba(0xE8, 0x4A, 0x9C, 0xFF);
+pub const COL_ENEMY_SIPHON: u32 = rgba(0xA8, 0x55, 0xF7, 0xFF); // Violet shard thief
 pub const COL_BOSS_CORE: u32 = rgba(0xFF, 0x2E, 0x5B, 0xFF);
 
 /// Anti-snowball quadratic XP threshold (verified by verify_design_math.py).

@@ -69,6 +69,7 @@ out vec2 vLocal;
 out vec4 vColor;
 flat out uint vShape;
 flat out uint vFlags;
+flat out uint vLayer;
 out vec2 vGlowAux;
 
 void main() {
@@ -99,6 +100,7 @@ void main() {
   ) / 255.0;
   vShape = shape;
   vFlags = (aShapeFlags >> 8u) & 0xFFu;
+  vLayer = (aShapeFlags >> 16u) & 0xFFu;
   vGlowAux = aGlowAux;
 }
 `;
@@ -110,6 +112,7 @@ in vec2 vLocal;
 in vec4 vColor;
 flat in uint vShape;
 flat in uint vFlags;
+flat in uint vLayer;
 in vec2 vGlowAux;
 
 out vec4 fragColor;
@@ -146,8 +149,32 @@ void main() {
   bool hollow    = (vFlags & 2u) != 0u;
   bool dashed    = (vFlags & 4u) != 0u;
   bool hitFlash  = (vFlags & 8u) != 0u;
+  bool cutCrystal = (vFlags & 32u) != 0u;
+  bool tacticalRing = vLayer == 2u && vShape == 7u && hollow;
 
   if (vShape == 8u) {
+    if (vLayer == 2u) {
+      float x = vLocal.x;
+      float y = abs(vLocal.y);
+      if (dashed) {
+        float dash = step(0.27, fract(x * 4.0 + 0.30));
+        float taper = 1.0 - smoothstep(0.8, 1.0, x);
+        float line = 1.0 - smoothstep(0.06, 0.22, y);
+        fragColor = vec4(vColor.rgb * 1.22, dash * line * taper * vColor.a);
+      } else {
+        // Taper both ends of the slash, with a hot edge over the broader colored wake.
+        float width = vGlowAux.y * (0.37 + 0.63 * sin(3.14159 * x));
+        float core = 1.0 - smoothstep(0.06 * width, 0.38 * width + 0.055, y);
+        float wake = 1.0 - smoothstep(width * 0.33, width + 0.09, y);
+        float ends = smoothstep(0.0, 0.10, x) * (1.0 - smoothstep(0.96, 1.0, x));
+        float trim = 1.0 - smoothstep(width * 0.88, width + 0.18, y);
+        vec3 tint = vColor.rgb / max(max(vColor.r, vColor.g), vColor.b);
+        vec3 edge = pow(tint, vec3(1.9));
+        vec3 hue = mix(mix(vec3(0.04, 0.03, 0.07), edge, wake), vec3(1.0, 0.99, 0.95), core);
+        fragColor = vec4(hue, max(core, trim * 0.93) * ends * vColor.a);
+      }
+      return;
+    }
     if (!dashed) {
       float x = vLocal.x;
       if (vGlowAux.y >= 2.0) {
@@ -168,7 +195,7 @@ void main() {
         fragColor = vec4(hue, (0.72 * core + glow * facets * 0.40) * vColor.a);
         return;
       }
-      // Same elongated mesh as a telegraph, but a thin, faint gold Snap link.
+      // Same elongated mesh as a telegraph, but a thin gold Snap link.
       float line = 1.0 - smoothstep(0.0, 0.13, abs(vLocal.y));
       float ends = smoothstep(0.0, 0.15, vLocal.x) * (1.0 - smoothstep(0.85, 1.0, vLocal.x));
       fragColor = vec4(vColor.rgb, line * ends * vColor.a);
@@ -196,27 +223,43 @@ void main() {
   else if (vShape == 5u) d = sdNeedle(vLocal);
   else if (vShape == 6u) d = sdOctagon(vLocal, 0.74);
   else if (vShape == 7u) {
-    float thick = dashed ? max(vGlowAux.y, 0.012) : 0.032;
-    d = abs(sdCircle(vLocal, 0.92)) - thick;
+    float thick = (dashed || tacticalRing) ? max(vGlowAux.y, 0.012) : 0.032;
+    d = abs(sdCircle(vLocal, tacticalRing ? 1.0 : 0.92)) - thick;
     if (dashed) {
       float ang = atan(vLocal.y, vLocal.x);
       if (fract(ang * 5.09) < 0.48) discard;
     }
   }
 
+  if (vShape == 4u && cutCrystal) {
+    // Monolith hull: four cut obsidian faces and a beveled emissive rim.
+    vec2 p = vLocal;
+    float hull = sdDiamond(p * vec2(0.89, 1.14), 1.02);
+    float bevel = 1.0 - smoothstep(0.01, 0.075, abs(hull + 0.02));
+    float face = 0.5 + 0.22 * sign(p.x) - 0.15 * sign(p.y);
+    float seam = 1.0 - smoothstep(0.007, 0.022, min(abs(p.x), abs(p.y)));
+    float body = 1.0 - smoothstep(-0.012, 0.015, hull);
+    vec3 glass = mix(vec3(0.029, 0.018, 0.042), vColor.rgb * 0.34, face + seam * 0.16);
+    vec3 rim = mix(vColor.rgb * 1.3, vec3(0.74, 0.40, 0.21), vGlowAux.y * (0.35 + face * 0.48));
+    float corona = exp(-max(hull, 0.0) * 15.0) * 0.26 * vGlowAux.x;
+    fragColor = vec4(mix(glass, rim, max(bevel, 1.0 - body)), max(body, corona) * vColor.a);
+    return;
+  }
+
   if (hollow && vShape != 7u) {
-    d = abs(d) - 0.11;
+    d = abs(d) - (cutCrystal ? 0.048 : 0.11);
   }
 
   float aa = max(fwidth(d), 0.015);
   float fillMask = 1.0 - smoothstep(-aa, aa, d);
-  float halo = exp(-max(d, 0.0) * 6.5) * 0.42 * vGlowAux.x;
+  float haloFalloff = cutCrystal || tacticalRing ? 17.0 : 6.5;
+  float halo = exp(-max(d, 0.0) * haloFalloff) * 0.42 * vGlowAux.x;
   float alpha = clamp(fillMask + halo, 0.0, 1.0) * vColor.a;
   float shield = 0.0;
   if ((vFlags & 16u) != 0u && vGlowAux.y > 0.0) {
     float angle = atan(vLocal.y, vLocal.x) / 6.2831853 + 0.5;
     float sector = fract(angle * 6.0);
-    float coverage = 0.08 + clamp(vGlowAux.y, 0.0, 1.0) * 0.84;
+    float coverage = 0.08 + clamp(vGlowAux.y, 0.0, 1.0) * 0.73;
     float arc = 1.0 - smoothstep(coverage * 0.5 - 0.020, coverage * 0.5 + 0.020, abs(sector - 0.5));
     float ring = 1.0 - smoothstep(0.027, 0.027 + aa, abs(length(vLocal) - 1.12));
     shield = arc * ring;
@@ -232,7 +275,12 @@ void main() {
     col = mix(col, vec3(1.0), 0.75);
   }
   vec3 hdr = col * (1.0 + vGlowAux.x * 0.55);
-  fragColor = vec4(mix(hdr, vec3(1.34, 1.03, 0.54), shield), max(alpha, 0.86 * shield));
+  // The scene target is RGBA8. Preserve hue instead of clipping every bright channel to white.
+  if ((vLayer == 2u && (vShape == 2u || vShape == 5u))
+      || (vLayer == 3u && (vShape == 4u || vShape == 6u || cutCrystal))) {
+    hdr /= max(1.0, max(hdr.r, max(hdr.g, hdr.b)));
+  }
+  fragColor = vec4(mix(hdr, vec3(1.0, 0.72, 0.34), shield), max(alpha, 0.91 * shield));
 }
 `;
 

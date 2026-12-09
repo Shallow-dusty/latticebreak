@@ -11,17 +11,22 @@ use crate::combat::{ring_position, EVENT_SHIELD_RADIUS, MORTAR, SAW_RADIUS, SING
 use crate::config::{
     rgba, COL_BOSS_CORE, COL_ENEMY_DRIFTER, COL_ENEMY_SIPHON, COL_ENEMY_SPLITTER,
     COL_FRIENDLY_BOLT, COL_PLAYER_CORE, COL_SHARD_ARMED, COL_SHARD_DORMANT, COL_THREAT_CRIMSON,
-    FIXED_DT, MAX_GPU_INSTANCES, MAX_PARTICLES, PLAYER_VISUAL_R,
+    FIXED_DT, MAX_GPU_INSTANCES, MAX_PARTICLES, PLAYER_GRAZE_R, PLAYER_VISUAL_R,
 };
 use crate::entities::EnemyKind;
 use crate::protocol::{
     pack_shape_flags, GpuInstance, ShapeId, FLAG_DASHED, FLAG_HIT_FLASH, FLAG_HOLLOW,
     FLAG_WHITE_CORE,
 };
+use crate::trails::SNAP_SLASH_TICKS;
 use crate::world::{
     monolith_warning_ticks, World, CHARGE_WARNING_TICKS, LANCER_DASH_LENGTH, MONOLITH_DASH_LENGTH,
     ORBITER_CHARGE_TICKS,
 };
+
+const PLAYER_INSTANCES: usize = 8;
+const MAX_SNAP_LINKS: usize = 96;
+const ARENA_EVENT_INSTANCES: usize = 9; // Two three-piece gates and one three-piece bounty.
 
 #[inline]
 fn push_inst(buf: &mut [GpuInstance], len: &mut usize, inst: GpuInstance) {
@@ -41,8 +46,19 @@ pub fn pack_world_instances(world: &mut World) {
         + (0..world.enemies.len)
             .filter(|&i| warning(world, i).is_some())
             .count();
-    let scene_cap = MAX_GPU_INSTANCES.saturating_sub(threats + 1);
-    let buf = &mut world.gpu_instances[..scene_cap.saturating_sub(9)];
+    let boss_overlays = 3 * world.enemies.kind[..world.enemies.len]
+        .iter()
+        .filter(|&&kind| kind == EnemyKind::FinalBossMonolith as u8)
+        .count();
+    let player_cap = MAX_GPU_INSTANCES.saturating_sub(threats + boss_overlays);
+    let scene_cap = player_cap.saturating_sub(PLAYER_INSTANCES);
+    let shard_cap = scene_cap.saturating_sub(world.shards.len);
+    let link_cap = shard_cap.saturating_sub(if world.snap_cooldown == 0 {
+        MAX_SNAP_LINKS
+    } else {
+        0
+    });
+    let buf = &mut world.gpu_instances[..link_cap.saturating_sub(ARENA_EVENT_INSTANCES)];
 
     // -------------------------------------------------------------------------
     // LAYER 0: Non-lethal decay particles & shockwave rings (Tier 1)
@@ -86,7 +102,7 @@ pub fn pack_world_instances(world: &mut World) {
     // -------------------------------------------------------------------------
     // LAYER 1: Volatile Shards (Tier 2: cyan dormant -> molten gold armed/chaining)
     // -------------------------------------------------------------------------
-    let buf = &mut world.gpu_instances[..scene_cap];
+    let buf = &mut world.gpu_instances[..link_cap];
     let pulse = (world.tick as f32 * 0.14).sin() * 0.5 + 0.5;
     pack_arena_events(&world.arena_events, world.tick, pulse, buf, &mut n);
     for (trail, life, peak, flash) in [
@@ -134,16 +150,20 @@ pub fn pack_world_instances(world: &mut World) {
             2.0 + fade,
         );
     }
-    if world.snap_cooldown == 0 {
+    let in_snap_range = if world.snap_cooldown == 0 {
         pack_snap_links(
             &world.shards,
             (world.player_x, world.player_y),
             world.loadout.snap_radius(),
             world.loadout.chain_hop_radius(),
-            buf,
+            pulse,
+            &mut world.gpu_instances[..shard_cap],
             &mut n,
-        );
-    }
+        )
+    } else {
+        0
+    };
+    let buf = &mut world.gpu_instances[..scene_cap];
     for i in 0..world.shards.len {
         let st = world.shards.state[i];
         let (col, scale, glow) = match st {
@@ -162,7 +182,7 @@ pub fn pack_world_instances(world: &mut World) {
                 } else {
                     COL_SHARD_DORMANT
                 };
-                (color, 5.8 * blink, 0.75 * blink)
+                (color, 6.6 * blink, 0.88 * blink)
             }
         };
         push_inst(
@@ -184,24 +204,6 @@ pub fn pack_world_instances(world: &mut World) {
     // -------------------------------------------------------------------------
     // LAYER 2: Player Prism, Snap Halo & Friendly Projectiles (Tier 2)
     // -------------------------------------------------------------------------
-    // Subtle dashed Snap trigger ring when Phase-Snap is ready
-    if world.snap_cooldown == 0 {
-        push_inst(
-            buf,
-            &mut n,
-            GpuInstance {
-                x: world.player_x,
-                y: world.player_y,
-                rot: world.tick as f32 * 0.01,
-                scale: world.loadout.snap_radius(),
-                rgba_packed: crate::config::rgba(0x5E, 0xEA, 0xD4, 0x55),
-                shape_flags: pack_shape_flags(ShapeId::ShockRing, FLAG_DASHED | FLAG_HOLLOW, 2),
-                glow_param: 0.4,
-                aux_param: 0.02,
-            },
-        );
-    }
-
     // Friendly projectiles
     for i in 0..world.bullets.len {
         if world.bullets.team[i] != 0 {
@@ -211,7 +213,7 @@ pub fn pack_world_instances(world: &mut World) {
         let (shape, scale) = match world.bullets.kind[i] {
             MORTAR => (ShapeId::Circle, world.bullets.radius[i] * 1.5),
             SINGULARITY => (ShapeId::ShockRing, 48.0 + world.bullets.ttl[i] as f32),
-            _ => (ShapeId::Needle, world.bullets.radius[i] * 1.6),
+            _ => (ShapeId::Needle, world.bullets.radius[i] * 2.15),
         };
         push_inst(
             buf,
@@ -223,7 +225,7 @@ pub fn pack_world_instances(world: &mut World) {
                 scale,
                 rgba_packed: COL_FRIENDLY_BOLT,
                 shape_flags: pack_shape_flags(shape, 0, 2),
-                glow_param: 0.95,
+                glow_param: 1.25,
                 aux_param: 0.0,
             },
         );
@@ -266,6 +268,8 @@ pub fn pack_world_instances(world: &mut World) {
             );
         }
     }
+    // Anchor, rings and the slash always have room, even if lower layers saturate.
+    let buf = &mut world.gpu_instances[..player_cap];
     if world.multiplier >= 25.0 && world.loadout.has_evolution(EVO_SUPERCRITICAL_HALO) {
         push_inst(
             buf,
@@ -283,26 +287,7 @@ pub fn pack_world_instances(world: &mut World) {
         );
     }
 
-    // Player faceted prism core
-    let player_flags = if world.player_iframes > 0 && (world.tick % 4) < 2 {
-        FLAG_HIT_FLASH
-    } else {
-        0
-    };
-    push_inst(
-        &mut world.gpu_instances,
-        &mut n,
-        GpuInstance {
-            x: world.player_x,
-            y: world.player_y,
-            rot: world.player_aim_angle,
-            scale: PLAYER_VISUAL_R,
-            rgba_packed: COL_PLAYER_CORE,
-            shape_flags: pack_shape_flags(ShapeId::Diamond, player_flags, 2),
-            glow_param: 1.35,
-            aux_param: 0.0,
-        },
-    );
+    pack_player(world, &mut n, player_cap, in_snap_range > 0, pulse);
 
     // -------------------------------------------------------------------------
     // LAYER 3: Lethal Threats (Enemies, Bosses, Telegraphs & Crimson Bullets)
@@ -343,19 +328,14 @@ pub fn pack_world_instances(world: &mut World) {
                 hit_flag | FLAG_HOLLOW | FLAG_WHITE_CORE,
                 1.2,
             ),
-            EnemyKind::PrismSplitter => (ShapeId::DualRhombus, COL_ENEMY_SPLITTER, hit_flag, 1.05),
+            EnemyKind::PrismSplitter => (ShapeId::DualRhombus, COL_ENEMY_SPLITTER, 0, 0.80),
             EnemyKind::BeamLancer => (
                 ShapeId::Needle,
                 COL_THREAT_CRIMSON,
                 hit_flag | FLAG_WHITE_CORE,
                 1.3,
             ),
-            EnemyKind::ShardSiphon => (
-                ShapeId::OctagonVortex,
-                COL_ENEMY_SIPHON,
-                hit_flag | FLAG_HOLLOW,
-                0.95,
-            ),
+            EnemyKind::ShardSiphon => (ShapeId::OctagonVortex, COL_ENEMY_SIPHON, FLAG_HOLLOW, 0.78),
             EnemyKind::MidBossHexWeaver | EnemyKind::FinalBossMonolith => (
                 ShapeId::HexRing,
                 COL_BOSS_CORE,
@@ -364,16 +344,22 @@ pub fn pack_world_instances(world: &mut World) {
             ),
         };
 
-        // Renderer-only shield bit; the instance layout and existing flags stay frozen.
-        let flags = flags
-            | if kind == EnemyKind::FinalBossMonolith {
-                1 << 12
-            } else {
-                0
-            };
         let mut rot = world.enemies.rot[i];
         let mut scale = world.enemies.radius[i];
         match kind {
+            EnemyKind::FinalBossMonolith => {
+                let shield = world.enemies.shield[i] / world.enemies.max_shield[i].max(1.0);
+                pack_monolith(
+                    buf,
+                    &mut n,
+                    (world.enemies.x[i], world.enemies.y[i]),
+                    scale,
+                    world.tick,
+                    state.max(1),
+                    shield,
+                );
+                continue;
+            }
             EnemyKind::PrismSplitter => {
                 let damage = 1.0 - (world.enemies.hp[i] / world.enemies.max_hp[i]).clamp(0.0, 1.0);
                 rot += (pulse * 2.0 - 1.0) * (0.12 + 0.25 * damage);
@@ -431,6 +417,234 @@ pub fn pack_world_instances(world: &mut World) {
 
     world.gpu_instance_len = n;
     world.hud.gpu_instance_count = n as u32;
+}
+
+fn pack_player(world: &mut World, n: &mut usize, cap: usize, primed: bool, pulse: f32) {
+    let buf = &mut world.gpu_instances[..cap];
+    let (x, y) = (world.player_x, world.player_y);
+    let (aim, tick) = (world.player_aim_angle, world.tick);
+    let cooldown = world.snap_cooldown as f32 / world.loadout.snap_cooldown_ticks() as f32;
+    let snap_radius = world.loadout.snap_radius();
+    let hit_flash = world.player_iframes > 0 && tick % 4 < 2;
+    if let Some(slash) = world.trail.last_snap {
+        let age = tick.saturating_sub(slash.tick);
+        if age < SNAP_SLASH_TICKS {
+            let t = age as f32 / SNAP_SLASH_TICKS as f32;
+            let fade = 1.0 - t;
+            let tint = |alpha| {
+                if slash.detonated {
+                    rgba(0xF7, 0xD7, 0x86, alpha)
+                } else {
+                    rgba(0x8A, 0xFB, 0xEF, alpha)
+                }
+            };
+            let dx = slash.to.0 - slash.from.0;
+            let dy = slash.to.1 - slash.from.1;
+            let length = dx.hypot(dy);
+            if length > 0.01 {
+                push_inst(
+                    buf,
+                    n,
+                    GpuInstance {
+                        x: slash.from.0,
+                        y: slash.from.1,
+                        rot: dy.atan2(dx),
+                        scale: length,
+                        rgba_packed: tint((255.0 * fade.sqrt()) as u8),
+                        shape_flags: pack_shape_flags(ShapeId::TelegraphBeam, FLAG_WHITE_CORE, 2),
+                        glow_param: 1.15 * fade,
+                        aux_param: 0.10 + 0.60 * fade * fade,
+                    },
+                );
+            }
+            push_inst(
+                buf,
+                n,
+                GpuInstance {
+                    x: slash.to.0,
+                    y: slash.to.1,
+                    rot: 0.0,
+                    scale: 23.0 + t * 99.0,
+                    rgba_packed: tint((180.0 * fade) as u8),
+                    shape_flags: pack_shape_flags(ShapeId::ShockRing, FLAG_HOLLOW, 2),
+                    glow_param: 0.55 * fade,
+                    aux_param: 0.04 - 0.03 * t,
+                },
+            );
+        }
+    }
+
+    let (scale, color, flags, glow, width) = if cooldown > 0.0 {
+        (
+            30.0 + 26.0 * cooldown,
+            rgba(0x5E, 0xEA, 0xD4, 0x66),
+            FLAG_HOLLOW,
+            0.18,
+            0.023,
+        )
+    } else if primed {
+        (
+            snap_radius,
+            rgba(0xF0, 0xC6, 0x74, (168.0 + 32.0 * pulse) as u8),
+            FLAG_HOLLOW | FLAG_DASHED,
+            0.19 + 0.22 * pulse,
+            0.014,
+        )
+    } else {
+        (
+            snap_radius,
+            rgba(0x5E, 0xEA, 0xD4, 0x88),
+            FLAG_HOLLOW | FLAG_DASHED,
+            0.18,
+            0.013,
+        )
+    };
+    push_inst(
+        buf,
+        n,
+        GpuInstance {
+            x,
+            y,
+            rot: tick as f32 * 0.01,
+            scale,
+            rgba_packed: color,
+            shape_flags: pack_shape_flags(ShapeId::ShockRing, flags, 2),
+            glow_param: glow,
+            aux_param: width,
+        },
+    );
+
+    let (ax, ay) = ring_position(x, y, aim, 0.86 * PLAYER_VISUAL_R);
+    for (x, y, shape, flags, scale, color, glow, aux) in [
+        (
+            x,
+            y,
+            ShapeId::ShockRing,
+            FLAG_HOLLOW,
+            PLAYER_GRAZE_R,
+            rgba(0x5E, 0xEA, 0xD4, 0xC8),
+            0.42,
+            0.048,
+        ),
+        (
+            ax,
+            ay,
+            ShapeId::TelegraphBeam,
+            FLAG_DASHED,
+            58.0,
+            rgba(0x5E, 0xEA, 0xD4, 0x9E),
+            0.0,
+            0.0,
+        ),
+        (
+            x,
+            y,
+            ShapeId::Chevron,
+            FLAG_WHITE_CORE | if hit_flash { FLAG_HIT_FLASH } else { 0 },
+            PLAYER_VISUAL_R,
+            rgba(0x96, 0xFC, 0xF0, 0xFF),
+            1.45,
+            0.0,
+        ),
+        (
+            x,
+            y,
+            ShapeId::Circle,
+            FLAG_WHITE_CORE,
+            5.5,
+            COL_PLAYER_CORE,
+            0.85,
+            0.0,
+        ),
+    ] {
+        push_inst(
+            buf,
+            n,
+            GpuInstance {
+                x,
+                y,
+                rot: aim,
+                scale,
+                rgba_packed: color,
+                shape_flags: pack_shape_flags(shape, flags, 2),
+                glow_param: glow,
+                aux_param: aux,
+            },
+        );
+    }
+}
+
+fn pack_monolith(
+    buf: &mut [GpuInstance],
+    n: &mut usize,
+    (x, y): (f32, f32),
+    radius: f32,
+    tick: u32,
+    phase: u8,
+    shield: f32,
+) {
+    // Local SDF flag: cut-crystal hull and tighter bevel glows on shield/armor.
+    const FACETED: u32 = 1 << 13;
+    let turn = tick as f32 * (0.009 + 0.004 * (phase - 1) as f32);
+    let breath = 0.5 + 0.5 * (tick as f32 * (0.11 + 0.075 * phase as f32)).sin();
+    let armor = if shield > 0.0 {
+        rgba(0xD5, 0xA2, 0x5D, (170.0 + 60.0 * breath) as u8)
+    } else {
+        COL_THREAT_CRIMSON
+    };
+    for (shape, flags, scale, rot, color, glow, aux) in [
+        (
+            ShapeId::DualRhombus,
+            FACETED,
+            radius * 1.45,
+            -turn,
+            rgba(0x8D, 0x24, 0x48, 0xFF),
+            1.05,
+            shield,
+        ),
+        (
+            ShapeId::HexRing,
+            FLAG_HOLLOW | FACETED | (1 << 12),
+            radius,
+            turn * 0.7,
+            rgba(0x93, 0x39, 0x56, 0x74),
+            0.26,
+            shield,
+        ),
+        (
+            ShapeId::Diamond,
+            FLAG_HOLLOW | FACETED,
+            radius * 1.05,
+            turn,
+            armor,
+            0.44 + 0.35 * breath,
+            0.0,
+        ),
+        (
+            ShapeId::Diamond,
+            FLAG_WHITE_CORE,
+            radius * 0.42,
+            -turn,
+            rgba(0xEE, 0x35, 0x65, 0xFF),
+            0.75 + 0.6 * breath,
+            0.0,
+        ),
+    ] {
+        push_inst(
+            buf,
+            n,
+            GpuInstance {
+                x,
+                y,
+                rot,
+                scale,
+                rgba_packed: color,
+                shape_flags: pack_shape_flags(shape, flags, 3),
+                glow_param: glow,
+                aux_param: aux,
+            },
+        );
+    }
 }
 
 fn pack_arena_events(
@@ -561,14 +775,16 @@ fn pack_snap_links(
     p: (f32, f32),
     snap: f32,
     hop: f32,
+    pulse: f32,
     buf: &mut [GpuInstance],
     n: &mut usize,
-) {
-    let mut candidates = [0; 96];
+) -> usize {
+    let mut candidates = [0; MAX_SNAP_LINKS];
     let mut count = 0;
     let snap2 = snap * snap;
     for i in 0..shards.len {
         if shards.state[i] != 2
+            && shards.ttl[i] > 0
             && (shards.x[i] - p.0).powi(2) + (shards.y[i] - p.1).powi(2) <= snap2
         {
             candidates[count] = i;
@@ -578,6 +794,11 @@ fn pack_snap_links(
             }
         }
     }
+    let alpha = if count >= 4 {
+        (175.0 + pulse * 40.0) as u8
+    } else {
+        0x46
+    };
     let mut links = 0;
     for a in 0..count {
         let i = candidates[a];
@@ -593,17 +814,18 @@ fn pack_snap_links(
                         y: shards.y[i],
                         rot: dy.atan2(dx),
                         scale: d2.sqrt(),
-                        rgba_packed: rgba(0xF0, 0xC6, 0x74, 0x30),
+                        rgba_packed: rgba(0xF0, 0xC6, 0x74, alpha),
                         shape_flags: pack_shape_flags(ShapeId::TelegraphBeam, 0, 1),
                         glow_param: 0.0,
                         aux_param: 0.0,
                     },
                 );
                 links += 1;
-                if links >= 96 {
-                    return;
+                if links >= MAX_SNAP_LINKS {
+                    return count;
                 }
             }
         }
     }
+    count
 }
