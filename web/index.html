@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LATTICEBREAK</title>
+    <style>
+      :root {
+        --void: #07080f;
+        --panel: rgba(11, 15, 28, 0.82);
+        --border: rgba(56, 74, 118, 0.55);
+        --ivory: #f4f2ec;
+        --cyan: #5eead4;
+        --gold: #f0c674;
+        --crimson: #ff2e5b;
+        --muted: #8e9bb8;
+      }
+      * {
+        box-sizing: border-box;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--void);
+        color: var(--ivory);
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      }
+      #stage {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      canvas#gl-canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        cursor: crosshair;
+      }
+      /* <= 6% viewport HUD overlay */
+      #hud {
+        position: fixed;
+        inset: 14px 18px auto 18px;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        pointer-events: none;
+        gap: 12px;
+        z-index: 10;
+      }
+      .pill {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 7px 12px;
+        backdrop-filter: blur(6px);
+        font-size: 12px;
+        line-height: 1.35;
+      }
+      .hp-row {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .pip {
+        width: 12px;
+        height: 7px;
+        border-radius: 2px;
+        background: #232d4a;
+      }
+      .pip.on {
+        background: var(--ivory);
+        box-shadow: 0 0 8px rgba(244, 242, 236, 0.55);
+      }
+      .mult {
+        color: var(--gold);
+        font-weight: 700;
+        margin-left: 8px;
+      }
+      .snap-state {
+        margin-top: 4px;
+        font-size: 11px;
+        color: var(--cyan);
+      }
+      .center-pill {
+        min-width: 240px;
+        text-align: center;
+      }
+      .xp-track {
+        margin-top: 5px;
+        height: 4px;
+        border-radius: 2px;
+        background: #1b243d;
+        overflow: hidden;
+      }
+      .xp-fill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, var(--cyan), var(--gold));
+        transition: width 80ms linear;
+      }
+      .telemetry {
+        color: var(--cyan);
+        font-size: 11px;
+      }
+      .hidden {
+        display: none !important;
+      }
+      /* Boss HP bar (subtle top-center beneath timer) */
+      #boss-bar {
+        position: fixed;
+        top: 66px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(460px, 60vw);
+        pointer-events: none;
+        z-index: 10;
+      }
+      .boss-track {
+        height: 6px;
+        border-radius: 3px;
+        background: rgba(255, 46, 91, 0.16);
+        border: 1px solid rgba(255, 46, 91, 0.45);
+        overflow: hidden;
+        margin-top: 4px;
+      }
+      .boss-hp {
+        height: 100%;
+        background: var(--crimson);
+      }
+      .boss-shield {
+        height: 4px;
+        margin-top: 3px;
+        background: var(--gold);
+        border-radius: 2px;
+      }
+      /* Level-Up + Resonance Codex Overlay */
+      #overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(7, 8, 15, 0.78);
+        backdrop-filter: blur(8px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 20;
+      }
+      .modal {
+        width: min(920px, 92vw);
+        background: #0d111e;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 22px 24px;
+      }
+      .modal h2 {
+        margin: 0 0 14px 0;
+        font-size: 15px;
+        letter-spacing: 1.8px;
+        color: var(--gold);
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+      }
+      .card {
+        background: #13192c;
+        border: 1px solid #283558;
+        border-radius: 8px;
+        padding: 14px;
+        cursor: pointer;
+        text-align: left;
+        color: var(--ivory);
+        font-family: inherit;
+        transition: border-color 120ms ease, transform 120ms ease;
+      }
+      .card:hover {
+        border-color: var(--cyan);
+        transform: translateY(-2px);
+      }
+      .card.evo {
+        border-color: var(--gold);
+        box-shadow: 0 0 18px rgba(240, 198, 116, 0.2);
+      }
+      .card-tag {
+        font-size: 10px;
+        color: var(--cyan);
+        letter-spacing: 1px;
+      }
+      .card-title {
+        margin: 6px 0;
+        font-size: 14px;
+        font-weight: 700;
+      }
+      .card-desc {
+        font-size: 11px;
+        color: var(--muted);
+        line-height: 1.45;
+      }
+      .card-syn {
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px dashed #2b385c;
+        font-size: 10px;
+        color: var(--gold);
+      }
+      .end-actions {
+        margin-top: 16px;
+        display: flex;
+        gap: 12px;
+      }
+      .btn {
+        background: #172038;
+        border: 1px solid var(--cyan);
+        color: var(--ivory);
+        padding: 8px 16px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 12px;
+      }
+      .btn:hover {
+        background: #1f2c4d;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="gl-canvas"></canvas>
+
+      <div id="hud">
+        <div class="pill">
+          <div class="hp-row">
+            <div id="hp-pips" class="hp-row"></div>
+            <span id="hud-mult" class="mult">×1.0</span>
+          </div>
+          <div id="hud-snap" class="snap-state">SNAP READY [SPACE]</div>
+        </div>
+
+        <div class="pill center-pill">
+          <div id="hud-clock">00:00 · ACT I · LV 1</div>
+          <div class="xp-track"><div id="hud-xp" class="xp-fill"></div></div>
+        </div>
+
+        <div id="hud-telemetry" class="pill telemetry">60.0 FPS · 0 ENT · 0.0ms</div>
+      </div>
+
+      <div id="boss-bar" class="hidden">
+        <div id="boss-label" style="font-size: 11px; color: #ff2e5b; text-align: center; letter-spacing: 1.5px;">
+          MONOLITH PRISM
+        </div>
+        <div class="boss-track"><div id="boss-hp" class="boss-hp"></div></div>
+        <div id="boss-shield" class="boss-shield hidden"></div>
+      </div>
+
+      <div id="overlay" class="hidden">
+        <div class="modal" id="modal-body"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

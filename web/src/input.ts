@@ -1,0 +1,108 @@
+import { ARENA_H, ARENA_W } from "./wasmBridge";
+
+export const INPUT_SNAP = 1 << 0;
+export const INPUT_MANUAL_AIM = 1 << 1;
+export const INPUT_FIRE_HOLD = 1 << 2;
+
+export interface PolledInput {
+  moveX: number;
+  moveY: number;
+  aimX: number;
+  aimY: number;
+  flags: number;
+}
+
+export class InputController {
+  private readonly keys = new Set<string>();
+  private snapQueued = false;
+  private manualAim = false;
+  private mouseDown = false;
+  private aimX = ARENA_W * 0.5;
+  private aimY = ARENA_H * 0.5;
+
+  onRestart?: () => void;
+  onToggleTelemetry?: () => void;
+  onFirstInteraction?: () => void;
+  private interacted = false;
+
+  constructor(canvas: HTMLCanvasElement) {
+    window.addEventListener("keydown", (e) => {
+      this.notifyInteract();
+      const code = e.code;
+      this.keys.add(code);
+      if (code === "Space" || code === "ShiftLeft" || code === "ShiftRight") {
+        this.snapQueued = true;
+        e.preventDefault();
+      } else if (code === "Tab") {
+        this.manualAim = !this.manualAim;
+        e.preventDefault();
+      } else if (code === "KeyR") {
+        this.onRestart?.();
+      } else if (code === "F3") {
+        this.onToggleTelemetry?.();
+        e.preventDefault();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      this.keys.delete(e.code);
+    });
+
+    canvas.addEventListener("mousemove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      this.aimX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * ARENA_W;
+      this.aimY = ((e.clientY - rect.top) / Math.max(1, rect.height)) * ARENA_H;
+    });
+
+    canvas.addEventListener("mousedown", (e) => {
+      this.notifyInteract();
+      if (e.button === 2) {
+        this.snapQueued = true;
+      } else if (e.button === 0) {
+        this.mouseDown = true;
+        this.manualAim = true;
+      }
+    });
+
+    window.addEventListener("mouseup", (e) => {
+      if (e.button === 0) this.mouseDown = false;
+    });
+
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+
+  private notifyInteract(): void {
+    if (!this.interacted) {
+      this.interacted = true;
+      this.onFirstInteraction?.();
+    }
+  }
+
+  poll(): PolledInput {
+    let mx = 0;
+    let my = 0;
+    if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) my -= 1;
+    if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) my += 1;
+    if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) mx -= 1;
+    if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) mx += 1;
+
+    let flags = 0;
+    if (this.snapQueued) {
+      flags |= INPUT_SNAP;
+      this.snapQueued = false;
+    }
+    if (this.manualAim) flags |= INPUT_MANUAL_AIM;
+    if (this.mouseDown) flags |= INPUT_FIRE_HOLD;
+
+    // Optional Gamepad polling
+    const pads = navigator.getGamepads?.();
+    const gp = pads?.[0];
+    if (gp) {
+      if (Math.abs(gp.axes[0]) > 0.18) mx = gp.axes[0];
+      if (Math.abs(gp.axes[1]) > 0.18) my = gp.axes[1];
+      if (gp.buttons[0]?.pressed || gp.buttons[7]?.pressed) flags |= INPUT_SNAP;
+    }
+
+    return { moveX: mx, moveY: my, aimX: this.aimX, aimY: this.aimY, flags };
+  }
+}
