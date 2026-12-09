@@ -56,6 +56,8 @@ interface RawWasmExports {
   sim_step(moveX: number, moveY: number, aimX: number, aimY: number, flags: number): void;
   sim_choose_upgrade(slotIdx: number): void;
   sim_enter_endless(): void;
+  sim_build_bits(): number;
+  sim_arena_event_bits(): number;
   sim_set_bot_mode(profile: number): void;
   sim_debug_jump_wave(act: number): void;
   sim_debug_spawn_shard_cluster(x: number, y: number, count: number): void;
@@ -135,6 +137,10 @@ export class SimBridge {
   enterEndless(): void {
     this.ex.sim_enter_endless();
   }
+
+  readBuildBits(): number { return this.ex.sim_build_bits(); }
+
+  readArenaEventBits(): number { return this.ex.sim_arena_event_bits(); }
 
   setBotMode(profile: number): void {
     this.ex.sim_set_bot_mode(profile >>> 0);

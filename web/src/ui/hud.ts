@@ -18,10 +18,73 @@ export class HudController {
 
   private lastPhase = -1;
   private chainTick = -1;
+  private eventUntil = -1;
+  private lastLevel = -1;
+  private buildBits = -1;
+  private arenaBits = -1;
   private lastTick = -1;
   private lastChain = 0;
   private readonly banner = document.getElementById("chain-banner")!;
   private telemetryVisible = true;
+  private readonly flight = document.getElementById("flight-deck")!;
+  private readonly hints = document.getElementById("onboarding")!;
+  private readonly build = document.getElementById("build-strip")!;
+  private readonly signal = document.getElementById("arena-signal")!;
+
+  reset(): void {
+    this.chainTick = this.eventUntil = this.lastTick = this.lastPhase = this.lastLevel = -1;
+    this.lastChain = 0;
+    this.banner.classList.add("hidden");
+    this.banner.classList.remove("flash");
+    this.hints.classList.add("dismissed");
+  }
+
+  setFlightVisible(visible: boolean): void {
+    this.flight.classList.toggle("hidden", !visible);
+    if (!visible) this.signal.classList.add("hidden");
+    this.arenaBits = -1;
+  }
+
+  updateDeck(h: HudSnapshot, demo: boolean, buildBits: number, arenaBits: number): void {
+    const flying = h.phase === 1 || h.phase === 5;
+    this.hints.classList.toggle("dismissed", demo || !flying || h.tick >= 720 || h.maxChainRecord > 0);
+    if (this.buildBits !== buildBits) {
+      this.buildBits = buildBits;
+      const names = ["LN","SW","AW","MT","FK"];
+      const build: string[] = [];
+      for (let i = 0; i < 5; i++) {
+        const rank = (buildBits >>> (i * 3)) & 7;
+        if (rank) build.push(`<span class="build-token" title="${CODEX[i+1].name} · Rank ${rank}">◇ ${names[i]} <b>${rank}</b></span>`);
+      }
+      for (let i = 0; i < 8; i++) {
+        if (buildBits & (1 << (15 + i))) build.push(`<span class="build-token evo" title="${CODEX[201+i].name}">✦ ${String(i+1).padStart(2,"0")}</span>`);
+      }
+      this.build.innerHTML = build.join("");
+    }
+    if (arenaBits !== this.arenaBits) {
+      this.arenaBits = arenaBits;
+      const parts: string[] = [];
+      if (arenaBits & 1) parts.push("GATE · CROSS TO SHATTER");
+      if (arenaBits >>> 1) parts.push(`BOUNTY · ${arenaBits >>> 1}s`);
+      this.signal.textContent = parts.join("  /  ");
+    }
+    this.signal.classList.toggle("hidden", !flying || arenaBits === 0);
+  }
+
+  arenaEvent(kind: number, tick: number): void {
+    const text = kind === 11 ? "REFRACTION GATE SHATTERED" : kind === 12 ? "ANOMALY CORE HARVESTED" : "";
+    if (!text) return;
+    this.eventUntil = tick + 115;
+    this.showBanner(text);
+  }
+
+  private showBanner(text: string): void {
+    this.banner.textContent = text;
+    this.banner.classList.remove("hidden", "flash");
+    // Restart the short entrance animation only at a new event, not on every hop.
+    void this.banner.offsetWidth;
+    this.banner.classList.add("flash");
+  }
 
   setTelemetryVisible(visible: boolean): void {
     this.telemetryVisible = visible;
@@ -93,21 +156,24 @@ export class HudController {
       this.bossBar.classList.add("hidden");
     }
 
-    if (h.tick < this.lastTick) {
-      this.chainTick = -1;
-      this.lastChain = 0;
-    }
-    if (h.activeChainCount >= 15 && h.activeChainCount !== this.lastChain) {
-      this.chainTick = h.tick;
-      this.banner.textContent = `×${h.activeChainCount} CHAIN DETONATION`;
+    if (h.tick < this.lastTick) this.reset();
+    if (h.activeChainCount >= 25 && h.activeChainCount !== this.lastChain) {
+      const text = `×${h.activeChainCount} CHAIN DETONATION`;
+      if (h.tick > this.eventUntil) {
+        if (this.lastChain < 25 || this.chainTick < 0) this.showBanner(text);
+        else this.banner.textContent = text;
+        this.chainTick = h.tick;
+      }
     }
     this.lastTick = h.tick;
     this.lastChain = h.activeChainCount;
-    this.banner.classList.toggle("hidden", this.chainTick < 0 || h.tick - this.chainTick > 68 || h.phase === 3 || h.phase === 4);
+    const expired = h.tick > this.eventUntil && (this.chainTick < 0 || h.tick - this.chainTick > 68);
+    this.banner.classList.toggle("hidden", expired || h.phase === 3 || h.phase === 4);
 
     // Phase-change driven overlays (LevelUp=2, Victory=3, GameOver=4)
-    if (h.phase !== this.lastPhase) {
+    if (h.phase !== this.lastPhase || (h.phase === 2 && h.level !== this.lastLevel)) {
       this.lastPhase = h.phase;
+      this.lastLevel = h.level;
       if (h.phase === 2) {
         this.renderLevelUp(h.level, choices, onPickUpgrade, onCodex);
       } else if (h.phase === 3 || h.phase === 4) {
@@ -125,19 +191,20 @@ export class HudController {
     onCodex: () => void
   ): void {
     this.overlay.classList.remove("hidden");
-    this.modalBody.innerHTML = `<h2>LEVEL ${level} // SELECT RESONANCE MODULE</h2><div class="cards" id="card-grid"></div>
+    this.modalBody.innerHTML = `<div class="eyebrow">FLIGHT BUILD / LV ${level}</div>
+      <h2>CHOOSE A RESONANCE</h2><div class="cards" id="card-grid"></div>
       <div class="end-actions"><button class="btn" id="upgrade-codex">RESONANCE CODEX [C]</button></div>`;
     document.getElementById("upgrade-codex")!.onclick = onCodex;
     const grid = document.getElementById("card-grid")!;
     choices.forEach((c, idx) => {
       const entry = CODEX[c.itemId] ?? {
         id: c.itemId,
-        name: `Module #${c.itemId}`,
+        name: c.itemId ? `Module #${c.itemId}` : "Continue",
         tag: "MODULE",
-        desc: "Upgrade kinetic matrix.",
+        desc: c.itemId ? "Upgrade kinetic matrix." : "Return to the arena.",
       };
       const btn = document.createElement("button");
-      btn.className = `card ${c.kind === 2 ? "evo" : ""}`;
+      btn.className = `card ${c.kind === 2 ? "evo" : c.kind === 0 ? "weapon" : "module"}`;
       let synHtml = "";
       if (c.evolutionId > 0 && c.kind !== 2) {
         const evo = CODEX[c.evolutionId];
@@ -147,7 +214,8 @@ export class HudController {
         synHtml = `<div class="card-syn">★ RESONANCE EVOLUTION READY</div>`;
       }
       btn.innerHTML = `
-        <div class="card-tag">[${idx + 1}] ${entry.tag} · RANK ${c.nextRank}</div>
+        <span class="card-glyph" aria-hidden="true">${c.kind === 2 ? "✦" : c.kind === 0 ? "◇" : "⬡"}</span>
+        <div class="card-tag"><kbd>${idx + 1}</kbd> ${entry.tag} ${c.itemId ? `· R${c.nextRank}` : ""}</div>
         <div class="card-title">${entry.name}</div>
         <div class="card-desc">${entry.desc}</div>
         ${synHtml}
@@ -155,6 +223,7 @@ export class HudController {
       btn.onclick = () => onPick(idx);
       grid.appendChild(btn);
     });
+    grid.querySelector("button")?.focus();
   }
 
   private renderEndModal(h: HudSnapshot, onRestart: () => void, onEndless: () => void): void {

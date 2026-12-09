@@ -42,11 +42,12 @@ async function boot(): Promise<void> {
   const botName = (params.get("bot") ?? "off").toLowerCase();
   const botMap: Record<string, number> = { off: 0, casual: 1, balanced: 2, skilled: 3 };
 
-  let launched = Object.hasOwn(botMap, botName) && botMap[botName] > 0;
+  let profile = Object.hasOwn(botMap, botName) ? botMap[botName] : 0;
+  let launched = profile > 0;
   let runSeed = initialSeed;
   let runChassis = 0;
   sim.init(runSeed, runChassis);
-  if (launched) sim.setBotMode(botMap[botName]);
+  if (launched) sim.setBotMode(profile);
   const actJump = Number(params.get("act") ?? "0");
   if (launched && actJump >= 2 && actJump <= 4) sim.debugJumpWave(actJump);
   const prestep = Number(params.get("prestep") ?? "0");
@@ -62,26 +63,77 @@ async function boot(): Promise<void> {
     runSeed = seed;
     runChassis = chassis;
     sim.init(seed, chassis);
-    if (Object.hasOwn(botMap, botName)) sim.setBotMode(botMap[botName]);
+    sim.setBotMode(profile);
+    hud.reset();
     input.clear();
   };
   const hudLayer = document.getElementById("hud")!;
   hudLayer.classList.toggle("hidden", !launched);
-  const menu = new LaunchMenu(!launched, () => hasSeed ? requestedSeed : Date.now(), (seed, chassis) => {
-    audio.unlock(); // Keep the AudioContext unlock inside the user gesture.
+  hud.setFlightVisible(launched);
+  const arcadeSeed = () => hasSeed ? requestedSeed : crypto.getRandomValues(new Uint32Array(1))[0];
+  const menu = new LaunchMenu(!launched, arcadeSeed, (seed, chassis) => {
+    audio.unlock(); // AudioContext must be resumed inside the user gesture.
     launched = true;
     hudLayer.classList.remove("hidden");
+    hud.setFlightVisible(true);
     restart(seed, chassis);
   });
+  const pause = document.querySelector<HTMLDialogElement>("#pause-menu")!;
+  let paused = false;
+  const mute = document.getElementById("mute-indicator")!;
+  const markMute = () => { mute.textContent = audio.isMuted ? "MUTED · [M] TO UNMUTE" : "[M] TO MUTE"; };
+  markMute();
+  pause.addEventListener("close", () => { paused = false; input.clear(); });
+  const resume = () => { pause.close(); paused = false; input.clear(); };
+  document.getElementById("resume")!.onclick = resume;
+  document.getElementById("pause-restart")!.onclick = () => { resume(); restart(); };
+  document.getElementById("pause-title-button")!.onclick = () => {
+    resume();
+    launched = false;
+    profile = 0;
+    restart(initialSeed, 0);
+    hudLayer.classList.add("hidden");
+    hud.setFlightVisible(false);
+    menu.setVisible(true);
+  };
+  for (const [id, apply] of [
+    ["master-volume", (v: number) => audio.setMaster(v)],
+    ["music-volume", (v: number) => audio.setMusic(v)],
+  ] as const) {
+    const slider = document.querySelector<HTMLInputElement>(`#${id}`)!;
+    const label = document.querySelector<HTMLOutputElement>(`output[for="${id}"]`)!;
+    slider.addEventListener("input", () => {
+      apply(slider.valueAsNumber / 100);
+      label.value = `${slider.value}%`;
+    });
+  }
 
-  input.enabled = () => launched && !menu.codexOpen;
+  input.enabled = () => launched && !paused && !menu.codexOpen;
   input.onFirstInteraction = () => audio.unlock();
   input.onRestart = () => restart();
   input.onToggleTelemetry = () => hud.toggleTelemetry();
 
-  // Keyboard shortcuts 1/2/3 during LevelUp card selection
   window.addEventListener("keydown", (e) => {
-    if (launched && !menu.codexOpen && sim.readHud().phase === 2) {
+    if (e.repeat || e.defaultPrevented) return;
+    if (e.code === "KeyM") {
+      e.preventDefault();
+      if (!audio.toggleMuted()) audio.unlock();
+      markMute();
+    } else if (e.code === "KeyC") {
+      e.preventDefault();
+      menu.toggleCodex();
+    } else if (e.code === "Escape" && launched && !menu.codexOpen) {
+      e.preventDefault();
+      if (paused) resume();
+      else {
+        paused = true;
+        input.clear();
+        pause.showModal();
+        document.getElementById("resume")!.focus();
+      }
+    } else if (!launched) {
+      menu.playFromKeyboard(e);
+    } else if (!paused && !menu.codexOpen && sim.readHud().phase === 2) {
       if (e.key === "1") sim.chooseUpgrade(0);
       else if (e.key === "2") sim.chooseUpgrade(1);
       else if (e.key === "3") sim.chooseUpgrade(2);
@@ -98,7 +150,7 @@ async function boot(): Promise<void> {
   window.__LATTICE_DEBUG__ = {
     jumpToWave: (act) => sim.debugJumpWave(act),
     spawnTestCluster: (count, x = 960, y = 540) => sim.debugSpawnShardCluster(x, y, count),
-    setBot: (p) => sim.setBotMode(botMap[p] ?? 0),
+    setBot: (p) => { profile = botMap[p] ?? 0; sim.setBotMode(profile); },
     restart,
     getTelemetry: () => {
       const h = sim.readHud();
@@ -114,6 +166,8 @@ async function boot(): Promise<void> {
         level: h.level,
         score: h.score,
         maxChain: h.maxChainRecord,
+        openGate: sim.readArenaEventBits() & 1,
+        bountySec: sim.readArenaEventBits() >>> 1,
         activeEnemies: h.activeEnemies,
         activeShards: h.activeShards,
         activeBullets: h.activeBullets,
@@ -126,16 +180,18 @@ async function boot(): Promise<void> {
 
   const FIXED_STEP = 1 / 60;
   let accum = 0;
-  let lastTs = performance.now();
+  let lastTs: number | undefined;
+  let titleTime = 0;
+  let smoothAct = sim.readHud().act;
 
   function frame(ts: number): void {
     // Clamp dt <= 33.3ms to prevent tab-switch death spirals (verified best practice)
-    const rawDt = Math.min(0.0333, Math.max(0.001, (ts - lastTs) / 1000));
+    const rawDt = Math.min(0.0333, Math.max(0.001, (ts - (lastTs ?? ts)) / 1000));
     lastTs = ts;
     fpsSmoothed = fpsSmoothed * 0.92 + (1 / rawDt) * 0.08;
     accum += rawDt;
 
-    if (!launched || menu.codexOpen) {
+    if (!launched || paused || menu.codexOpen) {
       accum = 0;
       input.clear();
     }
@@ -147,7 +203,11 @@ async function boot(): Promise<void> {
       sim.step(polled.moveX, polled.moveY, polled.aimX, polled.aimY, polled.flags);
       stepMs += performance.now() - t0;
       const evCount = sim.readAudioEvents(audioScratch);
-      if (evCount > 0) audio.dispatch(audioScratch, evCount);
+      if (evCount > 0) {
+        audio.dispatch(audioScratch, evCount);
+        const tick = sim.readHud().tick;
+        for (let i = 0; i < evCount; i++) hud.arenaEvent(audioScratch[i].kind, tick);
+      }
       accum -= FIXED_STEP;
       steps++;
     }
@@ -156,7 +216,11 @@ async function boot(): Promise<void> {
     }
 
     const h = sim.readHud();
+    if (!launched) titleTime += rawDt;
+    smoothAct += (h.act - smoothAct) * Math.min(1, rawDt * 1.8);
     input.setCameraShake(h.cameraShakeX, h.cameraShakeY);
+    audio.updateScore(h.act, h.multiplier, paused || !launched || menu.codexOpen || (h.phase !== 1 && h.phase !== 5));
+    if (launched) hud.updateDeck(h, profile > 0, sim.readBuildBits(), sim.readArenaEventBits());
     const lattice = sim.getLatticeVertsSlice();
     const inst = sim.getInstancesSlice();
     renderer.render(
@@ -166,7 +230,9 @@ async function boot(): Promise<void> {
       inst.count,
       h.cameraShakeX,
       h.cameraShakeY,
-      h.chromaAberration
+      h.chromaAberration,
+      smoothAct,
+      launched ? h.tick / 60 : titleTime,
     );
 
     hud.update(

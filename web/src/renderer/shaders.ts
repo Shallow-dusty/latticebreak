@@ -28,6 +28,8 @@ void main() {
 export const LATTICE_FRAG = `#version 300 es
 precision highp float;
 in float vStrain;
+uniform float uAct;
+uniform float uTime;
 out vec4 fragColor;
 
 void main() {
@@ -35,7 +37,12 @@ void main() {
   vec3 restCol = vec3(0.082, 0.114, 0.200);
   vec3 midCol  = vec3(0.180, 0.290, 0.490);
   vec3 highCol = vec3(0.357, 0.643, 0.902);
-  float s = clamp(vStrain, 0.0, 1.0);
+  float warm = smoothstep(1.0, 2.0, uAct) * (1.0 - smoothstep(2.0, 3.0, uAct));
+  float violet = smoothstep(2.0, 3.0, uAct);
+  restCol = mix(restCol, vec3(0.129, 0.113, 0.232), violet);
+  highCol = mix(mix(highCol, vec3(0.90, 0.59, 0.30), warm * 0.8), vec3(0.54, 0.43, 0.89), violet * 0.75);
+  float s = pow(clamp(vStrain, 0.0, 1.0), mix(1.0, 0.75, violet));
+  highCol *= 0.96 + 0.04 * sin(uTime * 1.55);
   vec3 col = s < 0.45
     ? mix(restCol, midCol, s / 0.45)
     : mix(midCol, highCol, (s - 0.45) / 0.55);
@@ -142,6 +149,25 @@ void main() {
 
   if (vShape == 8u) {
     if (!dashed) {
+      float x = vLocal.x;
+      if (vGlowAux.y >= 2.0) {
+        // Sharp alternating kinks on the shared elongated quad, tied to the hop's lifetime.
+        float teeth = abs(fract(x * 5.5) - 0.5) * 4.0 - 1.0;
+        float y = abs(vLocal.y - teeth * 0.42 * sin(3.14159 * x));
+        float edge = 1.0 - smoothstep(0.07, 0.19, y);
+        float halo = (1.0 - smoothstep(0.11, 0.47, y)) * 0.18;
+        fragColor = vec4(vColor.rgb * (0.78 + 0.62 * edge), (edge + halo) * vColor.a);
+        return;
+      }
+      if (vGlowAux.y >= 1.0) {
+        float y = abs(vLocal.y);
+        float core = 1.0 - smoothstep(0.09, 0.25, y);
+        float glow = 1.0 - smoothstep(0.22, 0.94, y);
+        float facets = 0.69 + 0.31 * cos(33.0 * x + vGlowAux.y * 10.0 + y * 7.0);
+        vec3 hue = mix(vColor.rgb, vec3(1.0, 0.87, 0.56), core * 0.56);
+        fragColor = vec4(hue, (0.72 * core + glow * facets * 0.40) * vColor.a);
+        return;
+      }
       // Same elongated mesh as a telegraph, but a thin, faint gold Snap link.
       float line = 1.0 - smoothstep(0.0, 0.13, abs(vLocal.y));
       float ends = smoothstep(0.0, 0.15, vLocal.x) * (1.0 - smoothstep(0.85, 1.0, vLocal.x));
@@ -221,6 +247,51 @@ void main() {
 }
 `;
 
+// Drawn beneath the lattice, so distant lines can never cover a gameplay silhouette.
+export const ATMOSPHERE_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform float uAct;
+uniform float uTime;
+out vec4 fragColor;
+
+float etched(float distanceToLine, float width) {
+  return 1.0 - smoothstep(width, width + 0.003, abs(distanceToLine));
+}
+float strata(vec2 p, float drift) {
+  float a = atan(p.y, p.x) + drift;
+  float r = length(p);
+  // Hexagonal architecture overlaid with an incomplete circular instrument dial.
+  float h = cos((fract(a * 0.95493 + 0.5) - 0.5) * 1.0472) * r;
+  float shell = etched(h - 0.52, 0.001) * step(0.22, fract(a * 1.90986 + 0.35));
+  float dial = etched(r - 0.70, 0.0007) * step(0.14, fract(a * 2.86479));
+  float ticks = etched(fract(a * 7.63944) - 0.5, 0.023) * step(0.70, r) * (1.0 - step(0.717, r));
+  return shell * 0.42 + dial * 0.33 + ticks * 0.39;
+}
+
+void main() {
+  vec2 p = (vUv - 0.5) * vec2(1.78, 1.0);
+  float r = length(p);
+  float t = uTime;
+  float glow = exp(-4.5 * dot(p,p));
+  vec3 neutral = vec3(0.027, 0.031, 0.059);
+  float amber = smoothstep(1.0, 2.0, uAct) * (1.0 - smoothstep(2.0, 3.0, uAct));
+  float violet = smoothstep(2.0, 3.0, uAct);
+  vec3 voidCol = neutral + vec3(0.005, 0.010, 0.022) * glow;
+  voidCol += vec3(0.020, 0.013, -0.003) * amber * smoothstep(0.22, 0.92, r);
+  voidCol += vec3(0.016, 0.003, 0.034) * violet * smoothstep(0.20, 0.88, r);
+
+  float etchedRings = strata(p, t * 0.032) + 0.38 * strata(p * 1.34 + vec2(0.11, -0.08), -t * 0.019);
+  vec2 dust = p * 38.0 + vec2(t * 0.065, -t * 0.035);
+  vec2 cell = floor(dust);
+  float h = fract(sin(dot(cell,vec2(27.619,91.237))) * 413.771);
+  float point = (1.0 - smoothstep(0.013, 0.064, length(fract(dust) - vec2(h,fract(h*11.8))))) * step(0.91,h);
+  vec3 motif = mix(vec3(0.18,0.31,0.39),vec3(0.31,0.24,0.43),violet);
+  voidCol += motif * min(0.12, etchedRings * 0.10 + point * 0.055);
+  fragColor = vec4(voidCol,1.0);
+}
+`;
+
 export const KAWASE_DOWN_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -275,6 +346,8 @@ in vec2 vUv;
 uniform sampler2D uScene;
 uniform sampler2D uBloom;
 uniform float uChroma;
+uniform float uAct;
+uniform float uTime;
 out vec4 fragColor;
 
 vec3 acesFilm(vec3 x) {
@@ -292,6 +365,13 @@ void main() {
 
   vec3 bloom = texture(uBloom, vUv).rgb * 0.65;
   vec3 col = acesFilm(scene + bloom);
+
+  // Restrict the Act IV crimson-temperature shift to dim perimeter pixels.
+  // The hot threat channel is neither recolored nor brightened by atmosphere.
+  float peripheral = smoothstep(0.32, 0.68, length(dir * vec2(1.34, 1.0)));
+  float darkPixel = 1.0 - smoothstep(0.08, 0.21, max(scene.r,max(scene.g,scene.b)));
+  float breath = 0.70 + 0.30 * sin(uTime * 0.80);
+  col += vec3(0.044, 0.004, 0.009) * peripheral * darkPixel * breath * smoothstep(3.0,4.0,uAct);
 
   // Subtle dark-prism vignette
   float vig = 1.0 - dot(dir, dir) * 0.32;

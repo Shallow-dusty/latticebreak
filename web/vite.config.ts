@@ -5,7 +5,9 @@ import { defineConfig } from "vite";
 export default defineConfig({
   base: "./",
   define: {
-    __HAS_TITLE_ART__: JSON.stringify(existsSync(new URL("./public/art/title-bg.webp", import.meta.url))),
+    __HAS_TITLE_ART__: JSON.stringify(existsSync(new URL("./public/art/title-bg.jpg", import.meta.url))),
+    __CHASSIS_ART__: JSON.stringify([0, 1, 2].map((id) =>
+      existsSync(new URL(`./public/art/chassis-${id}.jpg`, import.meta.url)))),
   },
   build: {
     outDir: "dist",

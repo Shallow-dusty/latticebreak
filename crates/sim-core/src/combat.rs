@@ -25,7 +25,7 @@ impl World {
         }
         let [lance, saw, arc, mortar, flak] = self.loadout.weapon_ranks;
         self.orbit_angle = (self.orbit_angle + 0.056 * rate).rem_euclid(TAU);
-        if self.enemies.len == 0 {
+        if self.enemies.len == 0 && self.arena_events.bounty.is_none() {
             return;
         }
 
@@ -81,6 +81,18 @@ impl World {
                         }
                     });
                 let Some(j) = nearest else {
+                    if let Some(b) = self.arena_events.bounty {
+                        if self.hit_bounty(
+                            point.0,
+                            point.1,
+                            reach,
+                            (34.0 + 7.0 * arc as f32) * power,
+                            false,
+                        ) {
+                            self.arc_trace(point, (b.x, b.y));
+                            fired = true;
+                        }
+                    }
                     break;
                 };
                 visited[k] = j;
@@ -125,7 +137,7 @@ impl World {
             fired = true;
         }
         if fired {
-            self.push_audio(AudioEventKind::WeaponFire, 0.0, 0.35);
+            self.push_audio(AudioEventKind::WeaponFire, 0.0, Self::arena_pan(player.0));
         }
         if self.multiplier >= 25.0
             && self.loadout.has_evolution(EVO_SUPERCRITICAL_HALO)
@@ -170,6 +182,7 @@ impl World {
     }
 
     fn combat_area(&mut self, x: f32, y: f32, r: f32, damage: f32, body: bool, halo: bool) {
+        self.hit_bounty(x, y, r, damage, false);
         let enemies = &mut self.enemies;
         let mut broke = false;
         self.enemy_hash

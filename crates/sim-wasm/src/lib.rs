@@ -70,6 +70,22 @@ pub extern "C" fn sim_debug_spawn_shard_cluster(x: f32, y: f32, count: u32) {
     world_mut().debug_spawn_shard_cluster(x, y, count);
 }
 
+/// Five three-bit weapon ranks followed by the eight equipped evolution bits.
+#[no_mangle]
+pub extern "C" fn sim_build_bits() -> u32 {
+    let loadout = &world_mut().loadout;
+    let mut bits = u32::from(loadout.evolutions_mask) << 15;
+    for (i, &rank) in loadout.weapon_ranks.iter().enumerate() {
+        bits |= u32::from(rank) << (i * 3);
+    }
+    bits
+}
+
+#[no_mangle]
+pub extern "C" fn sim_arena_event_bits() -> u32 {
+    world_mut().arena_event_bits()
+}
+
 // --- Zero-Copy Linear Memory Pointers ---
 
 #[no_mangle]

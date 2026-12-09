@@ -2,6 +2,16 @@
 
 All notable project milestones are recorded here. Pending items live in [ROADMAP.md](ROADMAP.md); current verified boundaries live in [STATUS.md](STATUS.md).
 
+## [0.3.0] — 2026-12-09 (Milestone M2 · Commercial Polish, Arena Events & Dynamic Audio)
+
+### Added
+- **In-Arena Dynamic Events (`arena_events.rs`)**: Added Geometry Wars 2-inspired **Refraction Gates** (dual-pylon prism bridges that detonate on pass-through, clearing nearby bullets, warping the lattice, showering 14 shards, and boosting Overclock) and timed **Anomaly Bounty Cores** (Act II & Act III high-value targets with 2.5× chain vulnerability and instant upgrade rewards).
+- **Combat Spectacle & Four-Act Atmosphere (`trails.rs`, `shaders.ts`, `gl2Renderer.ts`)**: Added player motion/Phase-Snap afterimage ribbons, chain-hop golden fracture web arcs, four-act atmospheric color grading (`uAct` / `uTime`), parallax architectural depth rings, and non-intrusive event banners.
+- **CPA Key Art & Storefront Assets**: Generated and visually audited Dark Prism Brutalism artwork (`web/public/art/title-bg.jpg`, `chassis-{0,1,2}.jpg` totaling `424 KB` runtime; `docs/storefront/itch-cover.png` `630×500` and `social-og.png` `1200×630` excluded from HTML5 ZIP).
+- **Commercial-Grade UI Overhaul (`polish.css`, `launch.ts`, `hud.ts`)**: Eliminated all native `<input type="radio">` controls in favor of asymmetric Dark-Prism Chassis cards with glowing crests, segmented `8:00 Arcade` / `Daily Seed` toggle, 12-second human onboarding hint, slim bottom active-build strip (`sim_build_bits`), `[Esc]` pause dialog with Master/Music volume sliders, and `[M]` mute toggle.
+- **Dynamic Procedural Dark-Synth Audio (`synthAudio.ts`)**: Added zero-asset 124 BPM D-minor procedural synth pulse scaling across Act & Overclock intensity (with 350 Hz low-pass ducking on menus/pause) plus `StereoPannerNode` positional SFX.
+- **Regression Coverage & Gate Updates**: Added `refraction_gate_spawns_and_detonates_on_pass` and `anomaly_bounty_core_grants_reward_on_kill` (`16/16` tests passing), re-verified 60-run Monte Carlo balance (`Casual 25%`, `Balanced 65%`, `Skilled 95%`, `0` NaN), and packaged `501 KB` itch.io HTML5 ZIP (`53.3 KB` gzip WASM).
+
 ## [0.2.0-demo] — 2026-12-09 (Milestone M1 · Complete 8-Minute Playable Demo)
 
 ### Added

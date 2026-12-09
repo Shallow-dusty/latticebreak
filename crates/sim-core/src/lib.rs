@@ -1,5 +1,6 @@
 //! `sim-core` — Pure deterministic, zero-dependency Rust simulation engine for LATTICEBREAK.
 
+mod arena_events;
 pub mod bot;
 pub mod builds;
 pub mod chain;
@@ -12,6 +13,7 @@ pub mod protocol;
 pub mod render_pack;
 pub mod rng;
 pub mod spatial_hash;
+mod trails;
 pub mod world;
 
 #[cfg(test)]
@@ -113,6 +115,7 @@ mod tests {
         assert!(ignited > 10, "Should ignite central cluster");
 
         let mut total_detonated = 0usize;
+        let mut peak_fractures = 0usize;
         for step in 0..90 {
             world.shard_hash.rebuild(&world.shards.x, &world.shards.y, world.shards.len);
             world.chain.step(world.tick + step, 84.0, &mut world.shards, &world.shard_hash);
@@ -121,8 +124,21 @@ mod tests {
                 "Must never exceed hard per-tick cap"
             );
             total_detonated += world.chain.fired_this_tick.len();
+            let active = world
+                .chain
+                .fractures
+                .iter()
+                .filter(|arc| arc.expires > world.tick + step)
+                .count();
+            peak_fractures = peak_fractures.max(active);
         }
         assert!(total_detonated >= 400, "Dense cluster should cascade widely, got {total_detonated}");
+        assert_eq!(peak_fractures, 48);
+        assert!(world
+            .chain
+            .fractures
+            .iter()
+            .all(|arc| arc.expires <= world.tick + 90));
     }
 
     fn combat_test_world() -> World {
@@ -749,5 +765,153 @@ mod tests {
         assert!(instances
             .iter()
             .all(|i| i.rgba_packed != COL_THREAT_CRIMSON || i.shape_flags >> 16 == 3));
+    }
+
+    #[test]
+    fn refraction_gate_spawns_and_detonates_on_pass() {
+        use crate::arena_events::EVENT_LIFE;
+        use crate::config::{ARENA_H, ARENA_W, FIXED_DT};
+        use crate::protocol::{AudioEventKind, INPUT_SNAP};
+        let mut w = combat_test_world();
+        w.tick = 30 * 60 - 1;
+        w.step(InputFrame::default(), true);
+        let g = w.arena_events.gates[0];
+        assert_eq!(g.expires, w.tick + EVENT_LIFE);
+        assert!(
+            (285.0..=ARENA_W - 285.0).contains(&g.x) && (285.0..=ARENA_H - 285.0).contains(&g.y)
+        );
+        assert!((g.x - w.player_x).hypot(g.y - w.player_y) >= 240.0);
+        assert!((38 * 60..=44 * 60).contains(&(w.arena_events.next_gate - w.tick)));
+        assert_eq!(w.arena_event_bits(), 1);
+        let normal = (-g.angle.sin(), g.angle.cos());
+        w.player_x = g.x - normal.0 * 56.0;
+        w.player_y = g.y - normal.1 * 56.0;
+        let i = w
+            .enemies
+            .spawn(EnemyKind::SwarmDrifter, g.x, g.y, 300.0, 0.0, 11.0)
+            .unwrap();
+        for (team, x) in [
+            (BulletTeam::Enemy, g.x),
+            (BulletTeam::Enemy, g.x - 281.0),
+            (BulletTeam::Player, g.x - 180.0),
+        ] {
+            w.bullets
+                .spawn(
+                    team,
+                    if team == BulletTeam::Enemy { 3 } else { 0 },
+                    x,
+                    g.y,
+                    0.0,
+                    0.0,
+                    1.0,
+                    4.0,
+                    20,
+                    1,
+                )
+                .unwrap();
+        }
+        w.step(
+            InputFrame {
+                move_x: normal.0,
+                move_y: normal.1,
+                flags: INPUT_SNAP,
+                ..InputFrame::default()
+            },
+            true,
+        );
+        assert_eq!(w.arena_events.gates[0].expires, 0);
+        assert_eq!(w.bullets.len, 2);
+        assert_eq!(w.shards.len, 14);
+        assert!(w.shards.gold[..14].iter().all(|&gold| gold));
+        assert_eq!(w.multiplier, 3.0);
+        assert_eq!(w.hitstop_ticks, 2);
+        assert!(w.enemies.hp[i] < 100.0);
+        assert!(w.lattice.max_strain > 0.0);
+        assert!(w.audio_events[..w.audio_event_len]
+            .iter()
+            .any(|ev| ev.kind == AudioEventKind::GateShattered as u32));
+        assert!(
+            w.gpu_instances[..w.gpu_instance_len]
+                .iter()
+                .filter(|g| g.shape_flags >> 16 == 1 && g.shape_flags & 255 == 1 && g.scale >= 11.0)
+                .count()
+                >= 6
+        );
+
+        // Ordinary motion can enter the 24 px trigger capsule, not just a dash.
+        w.hitstop_ticks = 0;
+        w.arena_events.gates[0] = crate::arena_events::Gate {
+            x: g.x,
+            y: g.y,
+            angle: 0.0,
+            expires: w.tick + 10,
+        };
+        w.player_x = g.x;
+        w.player_y = g.y - 24.0 - 0.5 * crate::config::PLAYER_MOVE_SPEED * FIXED_DT;
+        w.step(
+            InputFrame {
+                move_y: 1.0,
+                ..InputFrame::default()
+            },
+            false,
+        );
+        assert_eq!(w.arena_events.gates[0].expires, 0);
+    }
+
+    #[test]
+    fn anomaly_bounty_core_grants_reward_on_kill() {
+        use crate::arena_events::EVENT_LIFE;
+        use crate::protocol::AudioEventKind;
+        let mut w = combat_test_world();
+        w.tick = 165 * 60 - 1;
+        w.step(InputFrame::default(), true);
+        let first = w.arena_events.bounty.unwrap();
+        assert_eq!(first.expires - w.tick, EVENT_LIFE);
+        assert_eq!(w.arena_event_bits() >> 1, 22);
+        w.tick = first.expires - 1;
+        w.step(InputFrame::default(), false);
+        assert!(w.arena_events.bounty.is_none());
+        assert_eq!((w.shards.len, w.level, w.score), (0, 1, 0));
+
+        w.tick = 300 * 60 - 1;
+        w.step(InputFrame::default(), true);
+        let b = w.arena_events.bounty.unwrap();
+        let raw = w.loadout.chain_damage(w.level, w.multiplier);
+        w.bullets
+            .spawn(BulletTeam::Player, 0, b.x, b.y, 0.0, 0.0, raw, 4.0, 4, 1)
+            .unwrap();
+        w.step(InputFrame::default(), false);
+        let normal_loss = b.hp - w.arena_events.bounty.unwrap().hp;
+        let tick = w.tick;
+        queue_shard(&mut w, b.x, b.y, 0.0, tick + 1);
+        w.step(InputFrame::default(), false);
+        let chain_loss = b.hp - normal_loss - w.arena_events.bounty.unwrap().hp;
+        assert!((chain_loss / normal_loss - 2.5).abs() < 0.001);
+        assert!(w.arena_events.bounty.is_some());
+        let score = w.score;
+        w.bullets
+            .spawn(
+                BulletTeam::Player,
+                0,
+                b.x,
+                b.y,
+                0.0,
+                0.0,
+                b.max_hp,
+                4.0,
+                4,
+                1,
+            )
+            .unwrap();
+        w.step(InputFrame::default(), false);
+        assert!(w.arena_events.bounty.is_none());
+        assert_eq!(w.shards.len, 24);
+        assert_eq!(w.level, 2);
+        assert_eq!(w.phase, GamePhase::LevelUp);
+        assert!(w.upgrade_choices.iter().any(|card| card.item_id != 0));
+        assert!(w.score >= score + 7500);
+        assert!(w.audio_events[..w.audio_event_len]
+            .iter()
+            .any(|ev| ev.kind == AudioEventKind::BountyHarvested as u32));
     }
 }

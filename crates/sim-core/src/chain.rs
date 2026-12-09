@@ -17,7 +17,17 @@ pub struct DetonationEvent {
     pub hop: u16,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct FractureArc {
+    pub from: (f32, f32),
+    pub to: (f32, f32),
+    pub expires: u32,
+}
+
 pub struct ChainEngine {
+    pub(crate) fractures: [FractureArc; 48],
+    pub(crate) record_visuals: bool,
+    fracture_cursor: usize,
     /// Output buffer populated each tick (strictly <= CHAIN_MAX_PER_TICK entries).
     pub fired_this_tick: Vec<DetonationEvent>,
     /// Scratch index list for shards firing this tick (avoids borrowing conflicts).
@@ -31,6 +41,9 @@ pub struct ChainEngine {
 impl ChainEngine {
     pub fn new() -> Self {
         Self {
+            fractures: [FractureArc::default(); 48],
+            fracture_cursor: 0,
+            record_visuals: true,
             fired_this_tick: Vec::with_capacity(CHAIN_MAX_PER_TICK),
             ready_indices: Vec::with_capacity(CHAIN_MAX_PER_TICK),
             current_chain_total: 0,
@@ -40,6 +53,8 @@ impl ChainEngine {
     }
 
     pub fn reset(&mut self) {
+        self.fractures.fill(FractureArc::default());
+        self.fracture_cursor = 0;
         self.fired_this_tick.clear();
         self.ready_indices.clear();
         self.current_chain_total = 0;
@@ -135,10 +150,20 @@ impl ChainEngine {
                 if nbr < shards.len && shards.state[nbr] != 2 {
                     let dx = shards.x[nbr] - sx;
                     let dy = shards.y[nbr] - sy;
-                    if dx * dx + dy * dy <= r2 {
+                    let d2 = dx * dx + dy * dy;
+                    if d2 <= r2 {
                         shards.state[nbr] = 2;
                         shards.chain_fire_tick[nbr] = next_tick;
                         shards.chain_hop[nbr] = hop.saturating_add(1);
+                        if self.record_visuals && d2 > 16.0 {
+                            self.fractures[self.fracture_cursor] = FractureArc {
+                                from: (sx, sy),
+                                to: (shards.x[nbr], shards.y[nbr]),
+                                expires: current_tick + 10,
+                            };
+                            self.fracture_cursor =
+                                (self.fracture_cursor + 1) % self.fractures.len();
+                        }
                     }
                 }
             });

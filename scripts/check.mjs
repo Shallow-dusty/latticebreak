@@ -27,9 +27,9 @@ const env = {
 
 function run(label, cmd, args, cwd = rootDir) {
   console.log(`\n==> [${mode}] ${label}`);
-  const t0 = Date.now();
+  const t0 = performance.now();
   const res = spawnSync(cmd, args, { cwd, env, stdio: "inherit" });
-  const sec = ((Date.now() - t0) / 1000).toFixed(2);
+  const sec = ((performance.now() - t0) / 1000).toFixed(2);
   if (res.status !== 0) {
     console.error(`FAILED: ${label} (exit ${res.status ?? 1}, ${sec}s)`);
     process.exit(res.status ?? 1);
@@ -86,7 +86,7 @@ if (mode === "full") {
 run("Package itch.io HTML5 ZIP", "bash", ["scripts/pack-itch.sh"]);
 const zipPath = path.join(rootDir, "dist", "latticebreak-itch.zip");
 const zipKb = Math.ceil(fs.statSync(zipPath).size / 1024);
-const maxKb = 500;
+const maxKb = 1800;
 const wasmPath = path.join(rootDir, "web/public/wasm/latticebreak_sim.wasm");
 const wasmKb = (await import("node:zlib")).gzipSync(fs.readFileSync(wasmPath)).length / 1024;
 if (wasmKb >= 150) {

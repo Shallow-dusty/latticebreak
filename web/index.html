@@ -13,7 +13,7 @@
         --ivory: #f4f2ec;
         --cyan: #5eead4;
         --gold: #f0c674;
-        --crimson: #ff2e5b;
+        --boss-meter: #e69ab5;
         --muted: #8e9bb8;
       }
       * {
@@ -129,14 +129,14 @@
       .boss-track {
         height: 6px;
         border-radius: 3px;
-        background: rgba(255, 46, 91, 0.16);
-        border: 1px solid rgba(255, 46, 91, 0.45);
+        background: rgba(230, 154, 181, 0.13);
+        border: 1px solid rgba(230, 154, 181, 0.45);
         overflow: hidden;
         margin-top: 4px;
       }
       .boss-hp {
         height: 100%;
-        background: var(--crimson);
+        background: var(--boss-meter);
       }
       .boss-shield {
         height: 4px;
@@ -232,42 +232,21 @@
       .btn:hover { background: #1f2c4d; }
       .modal { max-height: 94dvh; overflow: auto; }
       .modal p { color: var(--muted); line-height: 1.55; }
-      #title {
-        position: fixed; inset: 0; z-index: 30; display: grid; place-items: center;
-        background: radial-gradient(ellipse at center, #090c18aa, #07080ff5);
-      }
-      #title[style] {
-        background: linear-gradient(#07080f88, #07080fe8), var(--title-art) center / cover;
-      }
-      body.at-title canvas { animation: lattice-breathe 5s ease-in-out infinite alternate; }
-      @keyframes lattice-breathe { from { opacity: .55; } to { opacity: 1; } }
-      @media (prefers-reduced-motion: reduce) { body.at-title canvas { animation: none; } }
-      #title h1 { font-size: clamp(22px, 5.2vw, 64px); margin: .15em 0; line-height: 1; }
-      #title fieldset { margin: 16px 0; border: 1px solid var(--border); border-radius: 6px; padding: 10px; }
-      #title legend, .eyebrow { color: var(--cyan); letter-spacing: .11em; font-size: .8rem; }
-      #title .chassis { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); }
-      #title .chassis label { padding: 8px; cursor: pointer; border: 1px solid var(--border); border-radius: 4px; }
-      #title .chassis label:has(input:checked) { border-color: var(--gold); background: #272439; }
-      #title small { display: block; color: var(--muted); margin-top: 6px; }
-      #title .choices { display: flex; gap: 16px; flex-wrap: wrap; }
-      #codex { color: var(--ivory); background: #0d111e; border: 1px solid var(--border); }
-      #codex::backdrop { background: #07080fbf; }
-      #recipes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
-      #recipes b { color: var(--gold); }
-      #recipes p { margin: 6px 0 0; }
+      .eyebrow { color: var(--cyan); letter-spacing: .20em; font-size: .68rem; text-transform: uppercase; }
       #chain-banner {
-        position: fixed; z-index: 11; top: min(23vh, 118px); left: 50%; translate: -50% 0;
-        color: var(--gold); text-shadow: 0 1px 6px #07080f; pointer-events: none;
-        font-size: clamp(12px, 2vw, 24px); letter-spacing: .08em; white-space: nowrap;
+        position: fixed; z-index: 11; top: clamp(96px, 17vh, 106px); left: 50%; translate: -50% 0;
+        color: var(--gold); text-shadow: 0 1px 12px #07080f; pointer-events: none;
+        font-size: clamp(11px, 1.55vw, 19px); letter-spacing: .15em; white-space: nowrap;
       }
       @media (max-width: 620px) {
-        #title .chassis, .cards, #recipes { grid-template-columns: 1fr; }
+        .cards { grid-template-columns: 1fr; }
         #hud { inset: 7px 5px auto; gap: 4px; }
         .pill { padding: 4px; font-size: 10px; }
         .center-pill { min-width: 0; }
         #hud-telemetry { display: none; }
       }
     </style>
+    <link rel="stylesheet" href="/src/ui/polish.css" />
   </head>
   <body>
     <div id="stage">
@@ -291,47 +270,82 @@
       </div>
 
       <div id="boss-bar" class="hidden">
-        <div id="boss-label" style="font-size: 11px; color: #ff2e5b; text-align: center; letter-spacing: 1.5px;">
+        <div id="boss-label" style="font-size: 11px; color: var(--boss-meter); text-align: center; letter-spacing: 1.5px;">
           MONOLITH PRISM
         </div>
         <div class="boss-track"><div id="boss-hp" class="boss-hp"></div></div>
         <div id="boss-shield" class="boss-shield hidden"></div>
       </div>
 
+      <div id="arena-signal" class="hidden"></div>
       <div id="chain-banner" class="hidden" aria-hidden="true"></div>
+      <div id="flight-deck" class="hidden">
+        <div id="onboarding">WASD MOVE · LET SHARDS CLUSTER · SPACE TO SNAP-DETONATE</div>
+        <div id="build-strip" aria-label="Equipped build"></div>
+      </div>
       <div id="overlay" class="hidden">
         <div class="modal" id="modal-body"></div>
       </div>
     </div>
     <section id="title" class="hidden" aria-labelledby="title-name">
-      <div class="modal">
-        <div class="eyebrow">REFRACTION ARCADE // M1</div>
-        <h1 id="title-name">LATTICEBREAK <span lang="zh">晶格裂变</span></h1>
-        <p>ABSORB FOR XP · PHASE-SNAP TO DETONATE</p>
-        <fieldset>
-          <legend>CHASSIS</legend>
-          <div class="chassis">
-            <label><input type="radio" name="chassis" value="0" checked /> VECTRA-01
-              <small>4 HP · Balanced · Recommended</small><small data-visit="0"></small></label>
-            <label><input type="radio" name="chassis" value="1" /> AETHER-VORTEX
-              <small>4 HP · Trails loose shards</small><small data-visit="1"></small></label>
-            <label><input type="radio" name="chassis" value="2" /> GLASS-EDGE
-              <small>2 HP · Wide snap/graze · Double overclock gain</small><small data-visit="2"></small></label>
+      <div class="title-stage" aria-hidden="true"><img id="title-art" alt="" decoding="async" /></div>
+      <header class="title-header"><span><i class="brand-mark"></i> FRACTURE SYSTEMS</span><span>01–04 / FIELD SERIES</span></header>
+      <div class="title-layout">
+        <main class="title-content">
+          <div class="eyebrow title-kicker"><span>01</span> A PRISMATIC SURVIVAL ARCADE</div>
+          <h1 id="title-name">LATTICE<span>BREAK</span></h1>
+          <div class="title-subtitle"><strong lang="zh">晶格裂变</strong><span>Eight minutes in a fracturing lattice.</span></div>
+          <p class="title-loop"><b>ABSORB</b> FOR XP <span>·</span> <b>PHASE-SNAP</b> TO DETONATE</p>
+
+          <section class="chassis-panel" aria-labelledby="chassis-label">
+            <h2 class="control-label" id="chassis-label">01 <span>CHASSIS</span></h2>
+            <div class="chassis" role="group" aria-labelledby="chassis-label">
+              <button class="chassis-card" type="button" data-chassis="0" aria-pressed="true">
+                <span class="chassis-emblem"><img alt="" /></span>
+                <span class="chassis-copy"><strong>VECTRA-01</strong><small>4 HP · Balanced</small></span><span class="chassis-meta" data-visit="0" data-default="RECOMMENDED"></span>
+              </button>
+              <button class="chassis-card" type="button" data-chassis="1" aria-pressed="false">
+                <span class="chassis-emblem"><img alt="" /></span>
+                <span class="chassis-copy"><strong>AETHER-VORTEX</strong><small>4 HP · Shard wake</small></span><span class="chassis-meta" data-visit="1" data-default="CONTROL"></span>
+              </button>
+              <button class="chassis-card" type="button" data-chassis="2" aria-pressed="false">
+                <span class="chassis-emblem"><img alt="" /></span>
+                <span class="chassis-copy"><strong>GLASS-EDGE</strong><small>2 HP · Wide Snap / graze</small></span><span class="chassis-meta" data-visit="2" data-default="HIGH RISK"></span>
+              </button>
+            </div>
+          </section>
+
+          <section class="mode-panel" aria-labelledby="mode-label">
+            <h2 class="control-label" id="mode-label">02 <span>RUN MODE</span></h2>
+            <div class="mode-track" role="group" aria-labelledby="mode-label">
+              <button type="button" data-mode="arcade" aria-pressed="true">8:00 ARCADE</button>
+              <button type="button" data-mode="daily" aria-pressed="false">DAILY SEED <small id="daily-seed"></small></button>
+            </div>
+          </section>
+
+          <div class="launch-actions">
+            <button id="launch" type="button" class="btn primary"><span>PLAY</span><kbd>ENTER</kbd><span aria-hidden="true">↗</span></button>
+            <button id="title-codex" type="button" class="btn ghost">CODEX <kbd>C</kbd></button>
           </div>
-        </fieldset>
-        <fieldset class="choices">
-          <legend>RUN MODE</legend>
-          <label><input type="radio" name="run-mode" value="arcade" checked /> 8:00 Arcade Run</label>
-          <label><input type="radio" name="run-mode" value="daily" /> Daily Seed · <span id="daily-seed"></span></label>
-        </fieldset>
-        <div class="end-actions choices">
-          <button id="launch" class="btn">LAUNCH [ENTER / SPACE]</button>
-          <button id="title-codex" class="btn">RESONANCE CODEX [C]</button>
-        </div>
-        <p>WASD / ARROWS · SPACE TO SNAP · TAB TO TOGGLE MOUSE AIM</p>
+        </main>
+        <div class="title-coordinate" aria-hidden="true"><span>REFRACTION PLATE</span><b>04</b><span>MONOLITH CLASS</span></div>
       </div>
+      <footer class="title-footer"><span>WASD · MOVE <b>✦</b> SPACE · PHASE-SNAP</span><span>ESC / PAUSE <b>✦</b> M / MUTE</span></footer>
     </section>
+    <dialog id="pause-menu" class="modal" aria-labelledby="pause-title">
+      <div class="eyebrow">FLIGHT LINK SUSPENDED</div>
+      <h2 id="pause-title">PAUSED</h2>
+      <label class="mix-control">MASTER <input id="master-volume" type="range" min="0" max="100" value="78" /><output for="master-volume">78%</output></label>
+      <label class="mix-control">MUSIC <input id="music-volume" type="range" min="0" max="100" value="52" /><output for="music-volume">52%</output></label>
+      <div class="end-actions">
+        <button class="btn primary" id="resume">RESUME <kbd>ESC</kbd></button>
+        <button class="btn ghost" id="pause-restart">RESTART</button>
+        <button class="btn ghost" id="pause-title-button">TITLE</button>
+      </div>
+      <p id="mute-indicator">[M] TO MUTE</p>
+    </dialog>
     <dialog id="codex" class="modal" aria-labelledby="codex-title">
+      <div class="eyebrow">FIELD ARCHIVE // 08 RECORDS</div>
       <h2 id="codex-title">RESONANCE CODEX</h2>
       <p>Raise both ingredients to Rank 2. The corresponding evolution then appears in your next eligible upgrade choices.</p>
       <div id="recipes"></div>

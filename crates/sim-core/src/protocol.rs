@@ -115,6 +115,8 @@ pub enum AudioEventKind {
     PlayerHurt = 8,
     LevelUp = 9,
     BossBreak = 10,
+    GateShattered = 11,
+    BountyHarvested = 12,
 }
 
 #[repr(C)]

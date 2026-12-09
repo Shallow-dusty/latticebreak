@@ -23,7 +23,7 @@
 
 供开发窗口（GPT / Codex）在独立 `git worktree` 内按里程碑闭环自驱实施：
 
-- **[M2：商业级卖相、场内动态事件与动态电子脉冲（当前活跃）](tasks/M2-commercial-polish.md)**
+- [M2：商业级卖相、场内动态事件与动态电子脉冲（已完工）](tasks/M2-commercial-polish.md)
 - [M1：完整 8 分钟可玩 Demo（已完工）](tasks/M1-playable-demo.md)
 - [WP-01：6 类敌人 AI 与双 Boss 状态机（细则参考）](tasks/WP-01-enemies-and-bosses.md)
 - [WP-02：3 底盘 × 5 武器 × 15 模块 × 8 共鸣进化（细则参考）](tasks/WP-02-weapons-modules-evolutions.md)
@@ -32,6 +32,7 @@
 
 记录当时节点的调研、验收与实测数据；后续轮次追加独立日期文件，不修改历史记录：
 
+- [2026-12-09 M2 商业打磨、场内动态事件与动态电子脉冲验收记录](records/2026-12-09-m2-commercial-polish.md)
 - [2026-12-09 M1 完整 8 分钟可玩 Demo 验收记录](records/2026-12-09-m1-playable-demo.md)
 - [2026-12-09 市场技术研报、数学校验与骨架首版基线](records/2026-12-09-market-research-and-skeleton.md)
 

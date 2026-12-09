@@ -5,6 +5,7 @@
 //!   Layer 2: Player Prism, Snap Halo & Friendly Projectiles (Tier 2 ivory/cyan)
 //!   Layer 3: Enemies, Bosses, >=600ms Telegraphs & White-Core Crimson Bullets (Tier 3 HIGHEST!)
 
+use crate::arena_events::{ArenaEvents, BOUNTY_R, EVENT_LIFE, GATE_HALF};
 use crate::builds::EVO_SUPERCRITICAL_HALO;
 use crate::combat::{ring_position, EVENT_SHIELD_RADIUS, MORTAR, SAW_RADIUS, SINGULARITY};
 use crate::config::{
@@ -40,7 +41,8 @@ pub fn pack_world_instances(world: &mut World) {
         + (0..world.enemies.len)
             .filter(|&i| warning(world, i).is_some())
             .count();
-    let buf = &mut world.gpu_instances[..MAX_GPU_INSTANCES.saturating_sub(threats + 1)];
+    let scene_cap = MAX_GPU_INSTANCES.saturating_sub(threats + 1);
+    let buf = &mut world.gpu_instances[..scene_cap.saturating_sub(9)];
 
     // -------------------------------------------------------------------------
     // LAYER 0: Non-lethal decay particles & shockwave rings (Tier 1)
@@ -84,7 +86,54 @@ pub fn pack_world_instances(world: &mut World) {
     // -------------------------------------------------------------------------
     // LAYER 1: Volatile Shards (Tier 2: cyan dormant -> molten gold armed/chaining)
     // -------------------------------------------------------------------------
+    let buf = &mut world.gpu_instances[..scene_cap];
     let pulse = (world.tick as f32 * 0.14).sin() * 0.5 + 0.5;
+    pack_arena_events(&world.arena_events, world.tick, pulse, buf, &mut n);
+    for (trail, life, peak, flash) in [
+        (&world.trail.history[..], 10, 74.0, false),
+        (&world.trail.snap_path[..], 15, 170.0, true),
+    ] {
+        for g in trail {
+            let age = world.tick.saturating_sub(g.tick);
+            if g.tick == 0 || age >= life {
+                continue;
+            }
+            let fade = 1.0 - age as f32 / life as f32;
+            let alpha = (peak * fade * fade) as u8;
+            push_inst(
+                buf,
+                &mut n,
+                GpuInstance {
+                    x: g.x,
+                    y: g.y,
+                    rot: g.angle,
+                    scale: 11.0 + 4.0 * fade,
+                    rgba_packed: if flash {
+                        rgba(0xCC, 0xF9, 0xF5, alpha)
+                    } else {
+                        rgba(0x5E, 0xEA, 0xD4, alpha)
+                    },
+                    shape_flags: pack_shape_flags(ShapeId::Diamond, 0, 1),
+                    glow_param: 0.3 + 0.7 * fade,
+                    aux_param: 0.0,
+                },
+            );
+        }
+    }
+    for arc in &world.chain.fractures {
+        if arc.expires <= world.tick {
+            continue;
+        }
+        let fade = (arc.expires - world.tick) as f32 / 10.0;
+        pack_beam(
+            buf,
+            &mut n,
+            arc.from,
+            arc.to,
+            rgba(0xF0, 0xC6, 0x74, (160.0 * fade) as u8),
+            2.0 + fade,
+        );
+    }
     if world.snap_cooldown == 0 {
         pack_snap_links(
             &world.shards,
@@ -103,8 +152,17 @@ pub fn pack_world_instances(world: &mut World) {
             _ => {
                 // Blink during final 1.5s before expiring
                 let ttl = world.shards.ttl[i];
-                let blink = if ttl < 90 && (ttl / 5) % 2 == 0 { 0.35 } else { 1.0 };
-                (COL_SHARD_DORMANT, 5.8 * blink, 0.75 * blink)
+                let blink = if ttl < 90 && (ttl / 5) % 2 == 0 {
+                    0.35
+                } else {
+                    1.0
+                };
+                let color = if world.shards.gold[i] {
+                    COL_SHARD_ARMED
+                } else {
+                    COL_SHARD_DORMANT
+                };
+                (color, 5.8 * blink, 0.75 * blink)
             }
         };
         push_inst(
@@ -373,6 +431,117 @@ pub fn pack_world_instances(world: &mut World) {
 
     world.gpu_instance_len = n;
     world.hud.gpu_instance_count = n as u32;
+}
+
+fn pack_arena_events(
+    events: &ArenaEvents,
+    tick: u32,
+    pulse: f32,
+    buf: &mut [GpuInstance],
+    n: &mut usize,
+) {
+    let turn = tick as f32 * 0.045;
+    for g in events.gates.iter().filter(|g| g.expires > tick) {
+        let blink = if g.expires - tick <= 4 * 60 && tick / 7 % 2 == 0 {
+            0.27
+        } else {
+            1.0
+        };
+        let (s, c) = g.angle.sin_cos();
+        let a = (g.x - c * GATE_HALF, g.y - s * GATE_HALF);
+        let b = (g.x + c * GATE_HALF, g.y + s * GATE_HALF);
+        pack_beam(
+            buf,
+            n,
+            a,
+            b,
+            rgba(0x6D, 0xE9, 0xD4, (205.0 * blink) as u8),
+            1.0 + pulse * 0.3,
+        );
+        for ((x, y), angle) in [(a, turn), (b, -turn)] {
+            push_inst(
+                buf,
+                n,
+                GpuInstance {
+                    x,
+                    y,
+                    rot: angle,
+                    scale: 22.0 + 2.0 * pulse,
+                    rgba_packed: rgba(0xF0, 0xC6, 0x74, (255.0 * blink) as u8),
+                    shape_flags: pack_shape_flags(ShapeId::Diamond, FLAG_HOLLOW, 1),
+                    glow_param: 1.30,
+                    aux_param: 0.0,
+                },
+            );
+        }
+    }
+    if let Some(b) = events.bounty {
+        let time = b.expires.saturating_sub(tick) as f32 / EVENT_LIFE as f32;
+        let hp = (b.hp / b.max_hp).clamp(0.0, 1.0);
+        for (shape, flags, scale, color, rotation) in [
+            (
+                ShapeId::ShockRing,
+                FLAG_DASHED,
+                44.0 + 54.0 * time,
+                rgba(0xF0, 0xC6, 0x74, 0xD0),
+                0.0,
+            ),
+            (
+                ShapeId::DualRhombus,
+                0,
+                BOUNTY_R,
+                rgba(0xF0, 0xC6, 0x74, 0xFF),
+                turn,
+            ),
+            (
+                ShapeId::Diamond,
+                0,
+                8.0 + hp * 14.0,
+                rgba(0xF9, 0xE9, 0xCC, 0xF0),
+                -turn,
+            ),
+        ] {
+            push_inst(
+                buf,
+                n,
+                GpuInstance {
+                    x: b.x,
+                    y: b.y,
+                    rot: rotation,
+                    scale,
+                    rgba_packed: color,
+                    shape_flags: pack_shape_flags(shape, flags, 1),
+                    glow_param: 0.95,
+                    aux_param: 0.026,
+                },
+            );
+        }
+    }
+}
+
+fn pack_beam(
+    buf: &mut [GpuInstance],
+    n: &mut usize,
+    a: (f32, f32),
+    b: (f32, f32),
+    color: u32,
+    variant: f32,
+) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    push_inst(
+        buf,
+        n,
+        GpuInstance {
+            x: a.0,
+            y: a.1,
+            rot: dy.atan2(dx),
+            scale: (dx * dx + dy * dy).sqrt(),
+            rgba_packed: color,
+            shape_flags: pack_shape_flags(ShapeId::TelegraphBeam, 0, 1),
+            glow_param: 0.0,
+            aux_param: variant,
+        },
+    );
 }
 
 fn warning(world: &World, i: usize) -> Option<(f32, f32)> {

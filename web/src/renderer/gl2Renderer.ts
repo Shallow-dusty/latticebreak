@@ -1,5 +1,6 @@
 import { ARENA_H, ARENA_W, FLOATS_PER_INSTANCE } from "../wasmBridge";
 import {
+  ATMOSPHERE_FRAG,
   COMPOSITE_FRAG,
   FULLSCREEN_VERT,
   KAWASE_DOWN_FRAG,
@@ -22,6 +23,7 @@ interface RenderTarget {
 
 export class Gl2Renderer {
   private readonly gl: WebGL2RenderingContext;
+  private readonly atmosphereProg: WebGLProgram;
   private readonly latticeProg: WebGLProgram;
   private readonly sdfProg: WebGLProgram;
   private readonly downProg: WebGLProgram;
@@ -56,6 +58,7 @@ export class Gl2Renderer {
     // Optional half-float HDR FBO support (falls back cleanly to RGBA8 if unavailable)
     gl.getExtension("EXT_color_buffer_float");
 
+    this.atmosphereProg = this.link(FULLSCREEN_VERT, ATMOSPHERE_FRAG);
     this.latticeProg = this.link(LATTICE_VERT, LATTICE_FRAG);
     this.sdfProg = this.link(SDF_VERT, SDF_FRAG);
     this.downProg = this.link(FULLSCREEN_VERT, KAWASE_DOWN_FRAG);
@@ -171,20 +174,26 @@ export class Gl2Renderer {
     instanceCount: number,
     shakeX: number,
     shakeY: number,
-    chroma: number
+    chroma: number,
+    act: number,
+    time: number,
   ): void {
     const gl = this.gl;
 
     // --- PASS 0 + PASS 1: Scene FBO (Void + Warping Lattice + Single-Call SDF) ---
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneRt.fbo);
     gl.viewport(0, 0, this.width, this.height);
-    gl.clearColor(0.027, 0.031, 0.059, 1.0); // #07080F Obsidian Void
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.atmosphereProg);
+    this.atmosphereClock(this.atmosphereProg, act, time);
+    gl.bindVertexArray(this.emptyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
     // Pass 0: Elastic Warping Lattice
     gl.useProgram(this.latticeProg);
+    this.atmosphereClock(this.latticeProg, act, time);
     gl.uniform2f(gl.getUniformLocation(this.latticeProg, "uArena"), ARENA_W, ARENA_H);
     gl.uniform2f(gl.getUniformLocation(this.latticeProg, "uShake"), shakeX, shakeY);
     gl.bindVertexArray(this.latticeVao);
@@ -244,6 +253,7 @@ export class Gl2Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.width, this.height);
     gl.useProgram(this.compProg);
+    this.atmosphereClock(this.compProg, act, time);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.sceneRt.tex);
     gl.uniform1i(gl.getUniformLocation(this.compProg, "uScene"), 0);
@@ -252,6 +262,12 @@ export class Gl2Renderer {
     gl.uniform1i(gl.getUniformLocation(this.compProg, "uBloom"), 1);
     gl.uniform1f(gl.getUniformLocation(this.compProg, "uChroma"), chroma);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  private atmosphereClock(program: WebGLProgram, act: number, time: number): void {
+    const gl = this.gl;
+    gl.uniform1f(gl.getUniformLocation(program, "uAct"), act);
+    gl.uniform1f(gl.getUniformLocation(program, "uTime"), time);
   }
 
   private link(vsSrc: string, fsSrc: string): WebGLProgram {

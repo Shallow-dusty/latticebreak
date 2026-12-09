@@ -1,11 +1,12 @@
 import { CODEX } from "./codexData";
 
 const recipes = [
-  [1, 101, 201], [2, 102, 202], [3, 103, 203], [4, 104, 204],
-  [5, 105, 205], [109, 106, 206], [112, 107, 207], [108, 110, 208],
+  [1,101,201], [2,102,202], [3,103,203], [4,104,204],
+  [5,105,205], [109,106,206], [112,107,207], [108,110,208],
 ] as const;
 
 declare const __HAS_TITLE_ART__: boolean;
+declare const __CHASSIS_ART__: readonly boolean[];
 
 function saved(): { chassis: number; visited: number } {
   try {
@@ -14,56 +15,83 @@ function saved(): { chassis: number; visited: number } {
   } catch { return { chassis: 0, visited: 0 }; }
 }
 
+function installArt(img: HTMLImageElement, src: string): void {
+  img.addEventListener("error", () => img.removeAttribute("src"), { once: true });
+  img.src = src;
+}
+
 export class LaunchMenu {
   private readonly title = document.querySelector<HTMLElement>("#title")!;
   private readonly dialog = document.querySelector<HTMLDialogElement>("#codex")!;
   private readonly launch = document.querySelector<HTMLButtonElement>("#launch")!;
+  private readonly chassisCards = this.title.querySelectorAll<HTMLButtonElement>("[data-chassis]");
+  private readonly modeCards = this.title.querySelectorAll<HTMLButtonElement>("[data-mode]");
   private readonly data = saved();
-  private readonly daily = Number(new Date().toISOString().slice(0, 10).replaceAll("-", ""));
+  private mode: "arcade" | "daily" = "arcade";
 
   constructor(visible: boolean, arcadeSeed: () => number, onLaunch: (seed: number, chassis: number) => void) {
-    document.querySelector("#recipes")!.innerHTML = recipes.map(([a, b, evo]) => `
-      <article class="card"><div class="card-tag">${CODEX[a].name} + ${CODEX[b].name}</div>
-      <h3 class="card-title"><b>${CODEX[evo].name}</b></h3><p>${CODEX[evo].desc}</p></article>`).join("");
-    document.querySelector("#daily-seed")!.textContent = String(this.daily);
-    document.querySelector<HTMLInputElement>(`input[name=chassis][value="${this.data.chassis}"]`)!.checked = true;
-    this.title.querySelectorAll<HTMLElement>("[data-visit]").forEach((label) => {
-      label.textContent = this.data.visited & (1 << Number(label.dataset.visit)) ? "TESTED" : "AVAILABLE";
+    // Calendar input selects a seed before a run; it never advances the simulation.
+    const daily = Number(new Date().toISOString().slice(0, 10).replaceAll("-", ""));
+    document.querySelector("#recipes")!.innerHTML = recipes.map(([a,b,evo], i) => `
+      <article class="recipe"><span class="card-glyph" aria-hidden="true">${String(i+1).padStart(2,"0")}</span>
+        <strong>${CODEX[evo].name}</strong><span class="recipe-items">${CODEX[a].name} + ${CODEX[b].name}</span>
+        <p>${CODEX[evo].desc}</p>
+      </article>`).join("");
+    document.querySelector("#daily-seed")!.textContent = String(daily);
+    if (__HAS_TITLE_ART__) installArt(document.querySelector<HTMLImageElement>("#title-art")!, "./art/title-bg.jpg");
+    this.chassisCards.forEach((card) => {
+      const id = Number(card.dataset.chassis);
+      if (__CHASSIS_ART__[id]) installArt(card.querySelector("img")!, `./art/chassis-${id}.jpg`);
+      card.onclick = () => { this.data.chassis = id; this.updateSelection(); };
     });
-    if (__HAS_TITLE_ART__) this.title.style.setProperty("--title-art", 'url("./art/title-bg.webp")');
-    this.title.classList.toggle("hidden", !visible);
-    document.body.classList.toggle("at-title", visible);
+    this.modeCards.forEach((card) => {
+      card.onclick = () => {
+        this.mode = card.dataset.mode === "daily" ? "daily" : "arcade";
+        this.updateSelection();
+      };
+    });
+    this.updateSelection();
+    this.setVisible(visible);
     document.querySelector<HTMLButtonElement>("#title-codex")!.onclick = () => this.openCodex();
     this.launch.onclick = () => {
-      const mode = document.querySelector<HTMLInputElement>("input[name=run-mode]:checked")!.value;
-      const chassis = Number(document.querySelector<HTMLInputElement>("input[name=chassis]:checked")!.value);
-      this.data.chassis = chassis;
-      this.data.visited |= 1 << chassis;
+      if (this.title.classList.contains("hidden")) return;
+      this.data.visited |= 1 << this.data.chassis;
       try { localStorage.setItem("latticebreak.demo", JSON.stringify(this.data)); } catch { /* private embed */ }
-      this.title.classList.add("hidden");
-      document.body.classList.remove("at-title");
-      onLaunch(mode === "daily" ? this.daily : arcadeSeed(), chassis);
+      this.setVisible(false);
+      onLaunch(this.mode === "daily" ? daily : arcadeSeed(), this.data.chassis);
     };
-    if (visible) this.launch.focus();
-    window.addEventListener("keydown", (e) => {
-      if (e.repeat || e.defaultPrevented) return;
-      if (e.code === "KeyC") {
-        e.preventDefault();
-        if (this.dialog.open) this.dialog.close();
-        else this.openCodex();
-      } else if (visible && !this.title.classList.contains("hidden") && !this.dialog.open &&
-          (e.code === "Enter" || e.code === "Space") &&
-          !(e.target instanceof HTMLElement &&
-            (e.target.matches("button:not(#launch)") || (e.code === "Space" && e.target.matches("input"))))) {
-        e.preventDefault();
-        this.launch.click();
-      }
+  }
+
+  setVisible(visible: boolean): void {
+    this.title.classList.toggle("hidden", !visible);
+    document.body.classList.toggle("at-title", visible);
+    if (visible) { this.updateSelection(); this.launch.focus(); }
+  }
+
+  private updateSelection(): void {
+    this.chassisCards.forEach((card) => {
+      const id = Number(card.dataset.chassis);
+      const label = card.querySelector<HTMLElement>("[data-visit]")!;
+      label.textContent = this.data.visited & (1 << id) ? "TESTED" : label.dataset.default!;
+      card.setAttribute("aria-pressed", String(id === this.data.chassis));
     });
+    this.modeCards.forEach((card) => card.setAttribute("aria-pressed", String(card.dataset.mode === this.mode)));
   }
 
   get codexOpen(): boolean { return this.dialog.open; }
 
-  openCodex(): void {
-    if (!this.dialog.open) this.dialog.showModal();
+  toggleCodex(): void { if (this.dialog.open) this.dialog.close(); else this.openCodex(); }
+
+  openCodex(): void { if (!this.dialog.open) this.dialog.showModal(); }
+
+  playFromKeyboard(e: KeyboardEvent): void {
+    if (this.codexOpen || this.title.classList.contains("hidden") ||
+        (e.code !== "Enter" && e.code !== "Space")) return;
+    const target = e.target;
+    // Space activates the focused option. Enter launches from chassis/mode selectors.
+    if (target instanceof HTMLElement && (target.id === "title-codex" ||
+        (e.code === "Space" && target.matches("button:not(#launch)")))) return;
+    e.preventDefault();
+    this.launch.click();
   }
 }

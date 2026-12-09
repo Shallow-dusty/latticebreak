@@ -12,6 +12,7 @@
 
 use core::f32::consts::{FRAC_PI_8, TAU};
 
+use crate::arena_events::ArenaEvents;
 use crate::bot::{choose_bot_upgrade, compute_bot_input, BotProfile};
 use crate::builds::*;
 use crate::chain::ChainEngine;
@@ -31,6 +32,7 @@ use crate::protocol::{
 use crate::render_pack::pack_world_instances;
 use crate::rng::Rng;
 use crate::spatial_hash::SpatialHash;
+use crate::trails::Trail;
 
 const ENEMY_MARGIN: f32 = 16.0;
 pub(crate) const ORBITER_CHARGE_TICKS: i32 = 33;
@@ -95,6 +97,9 @@ pub struct World {
     // Subsystems (all pre-allocated -> zero runtime heap growth)
     pub loadout: Loadout,
     pub director: WaveDirector,
+    pub(crate) arena_events: ArenaEvents,
+    pub(crate) bounty_upgrades: u8,
+    pub(crate) trail: Trail,
     pub lattice: WarpingLattice,
     pub chain: ChainEngine,
     pub enemies: EnemyPool,
@@ -147,6 +152,9 @@ impl World {
             chroma_aberration: 0.0,
             loadout: Loadout::new(chassis),
             director: WaveDirector::new(),
+            arena_events: ArenaEvents::new(),
+            bounty_upgrades: 0,
+            trail: Trail::default(),
             lattice: WarpingLattice::new(),
             chain: ChainEngine::new(),
             enemies: EnemyPool::new(),
@@ -198,6 +206,9 @@ impl World {
         self.chroma_aberration = 0.0;
 
         self.director.reset();
+        self.arena_events = ArenaEvents::new();
+        self.bounty_upgrades = 0;
+        self.trail = Trail::default();
         self.lattice.reset();
         self.chain.reset();
         self.enemies.clear();
@@ -219,7 +230,20 @@ impl World {
                 param1,
             };
             self.audio_event_len += 1;
+        } else if matches!(
+            kind,
+            AudioEventKind::GateShattered | AudioEventKind::BountyHarvested
+        ) {
+            self.audio_events[MAX_AUDIO_EVENTS - 1] = AudioEvent {
+                kind: kind as u32,
+                param0,
+                param1,
+            };
         }
+    }
+
+    pub(crate) fn arena_pan(x: f32) -> f32 {
+        (2.0 * x / ARENA_W - 1.0).clamp(-1.0, 1.0)
     }
 
     pub fn choose_upgrade(&mut self, slot: u32) {
@@ -232,6 +256,10 @@ impl World {
             self.loadout.apply_upgrade(item_id);
         }
         self.phase = self.levelup_resume;
+        if self.bounty_upgrades > 0 {
+            self.bounty_upgrades -= 1;
+            self.grant_xp(self.xp_next);
+        }
         self.sync_hud();
     }
 
@@ -239,6 +267,7 @@ impl World {
     pub fn disable_visuals(&mut self) {
         self.lattice.enabled = false;
         self.particles.enabled = false;
+        self.chain.record_visuals = false;
     }
 
     pub fn enter_endless(&mut self) {
@@ -252,6 +281,8 @@ impl World {
     pub fn debug_jump_wave(&mut self, act: u32) {
         let new_tick = self.director.jump_to_act(act);
         self.tick = new_tick;
+        self.arena_events.jump(new_tick);
+        self.trail = Trail::default();
         // Scale player level realistically for Act jump testing
         let target_lvl = match act {
             1 => 1,
@@ -345,7 +376,18 @@ impl World {
             .rebuild(&self.shards.x, &self.shards.y, self.shards.len);
 
         // 2. Player movement & Phase-Snap Dash
+        let from = (self.player_x, self.player_y);
+        self.spawn_arena_events();
         self.step_player(input);
+        self.cross_gates(from);
+        if pack_render {
+            self.trail.record(
+                self.tick,
+                from,
+                (self.player_x, self.player_y),
+                self.player_aim_angle,
+            );
+        }
 
         // 3. Weapons and active resonance effects
         self.step_weapons();
@@ -359,6 +401,7 @@ impl World {
 
         // 5. Bullets movement, enemy hit detection, player graze & hurt checks
         self.step_bullets();
+        self.settle_bounty();
 
         // 6. Enemies AI movement, player contact damage, Boss victory detection
         self.step_enemies();
@@ -404,6 +447,8 @@ impl World {
         {
             self.player_aim_angle = (self.enemies.y[target_idx] - self.player_y)
                 .atan2(self.enemies.x[target_idx] - self.player_x);
+        } else if let Some(b) = self.arena_events.bounty {
+            self.player_aim_angle = (b.y - self.player_y).atan2(b.x - self.player_x);
         } else if mlen > 0.1 {
             self.player_aim_angle = my.atan2(mx);
         }
@@ -416,6 +461,14 @@ impl World {
             let prev_y = self.player_y;
             self.player_x = (self.player_x + dir_x * PLAYER_SNAP_DIST).clamp(24.0, ARENA_W - 24.0);
             self.player_y = (self.player_y + dir_y * PLAYER_SNAP_DIST).clamp(24.0, ARENA_H - 24.0);
+            if self.particles.enabled {
+                self.trail.snap(
+                    self.tick,
+                    (prev_x, prev_y),
+                    (self.player_x, self.player_y),
+                    dir_y.atan2(dir_x),
+                );
+            }
             self.player_iframes = PLAYER_SNAP_IFRAMES;
             self.snap_cooldown = self.loadout.snap_cooldown_ticks();
 
@@ -463,7 +516,11 @@ impl World {
                 COL_DECAY_CYAN,
                 7,
             );
-            self.push_audio(AudioEventKind::PhaseSnap, ignited as f32, 1.0);
+            self.push_audio(
+                AudioEventKind::PhaseSnap,
+                ignited as f32,
+                Self::arena_pan(mid_x),
+            );
         }
     }
 
@@ -582,6 +639,7 @@ impl World {
                 if self.loadout.has_evolution(EVO_TESLA_LATTICE) {
                     self.tesla_lattice(ev.x, ev.y, chain_damage * 0.38);
                 }
+                self.hit_bounty(ev.x, ev.y, blast_r, chain_damage, true);
                 // Bullet-cancel enemy projectiles inside detonation wavefront!
                 let mut bi = 0;
                 while bi < self.bullets.len {
@@ -628,10 +686,19 @@ impl World {
             }
 
             // Trigger pentatonic harmonic chain hop sound & budgeted juice (hitstop + trauma)
+            let chain_center = self
+                .chain
+                .fired_this_tick
+                .iter()
+                .map(|ev| ev.x)
+                .sum::<f32>()
+                / fired_len as f32;
+            let hop_and_energy = self.chain.max_hop_this_tick as f32
+                + 0.5 * (fired_len as f32 / 24.0).clamp(0.3, 1.0);
             self.push_audio(
                 AudioEventKind::ChainHop,
-                self.chain.max_hop_this_tick as f32,
-                (fired_len as f32 / 24.0).clamp(0.3, 1.0),
+                hop_and_energy,
+                Self::arena_pan(chain_center),
             );
             self.camera_trauma = (self.camera_trauma + 0.14).min(0.85);
             if self.chain.current_chain_total >= 40
@@ -746,8 +813,22 @@ impl World {
                             }
                         }
                     });
+                let bounty_contact = hit_idx.is_none()
+                    && self.hit_bounty(
+                        bx,
+                        by,
+                        br,
+                        if kind == MORTAR {
+                            0.0
+                        } else {
+                            self.bullets.dmg[i]
+                        },
+                        false,
+                    );
                 if kind == MORTAR {
-                    if (hit_idx.is_some() || self.refract(i)) && self.mortar_impact(i) {
+                    if (hit_idx.is_some() || bounty_contact || self.refract(i))
+                        && self.mortar_impact(i)
+                    {
                         self.bullets.swap_remove(i);
                         continue;
                     }
@@ -762,7 +843,7 @@ impl World {
                         continue;
                     }
                     self.bullets.pierce[i] -= 1;
-                } else if self.refract(i) {
+                } else if bounty_contact || self.refract(i) {
                     self.bullets.swap_remove(i);
                     continue;
                 }
@@ -1291,7 +1372,7 @@ impl World {
         }
 
         self.lattice.apply_explosive_force(ex, ey, 10.0, 90.0);
-        self.push_audio(AudioEventKind::EnemyKill, 0.0, 0.4);
+        self.push_audio(AudioEventKind::EnemyKill, 0.0, Self::arena_pan(ex));
 
         if kind == EnemyKind::FinalBossMonolith
             && matches!(self.phase, GamePhase::Playing | GamePhase::LevelUp)
@@ -1333,7 +1414,7 @@ impl World {
         }
     }
 
-    fn grant_xp(&mut self, amount: f32) {
+    pub(crate) fn grant_xp(&mut self, amount: f32) {
         self.xp += amount;
         if self.xp >= self.xp_next {
             self.xp -= self.xp_next;
@@ -1423,6 +1504,11 @@ impl World {
     }
 
     pub fn combat_state_is_finite(&self) -> bool {
+        if let Some(b) = self.arena_events.bounty {
+            if ![b.x, b.y, b.hp, b.max_hp].iter().all(|v| v.is_finite()) {
+                return false;
+            }
+        }
         let e = &self.enemies;
         let s = &self.shards;
         let b = &self.bullets;
@@ -1472,6 +1558,21 @@ impl World {
         mix(&mut h, self.loadout.evolutions_mask as u64);
         mix(&mut h, self.bullet_time as u64);
         mix(&mut h, self.stored_shards as u64);
+        mix(&mut h, self.arena_events.next_gate as u64);
+        mix(&mut h, self.arena_events.next_bounty as u64);
+        mix(&mut h, self.bounty_upgrades as u64);
+        for gate in self.arena_events.gates {
+            mix(&mut h, gate.expires as u64);
+            for v in [gate.x, gate.y, gate.angle] {
+                mix(&mut h, v.to_bits() as u64);
+            }
+        }
+        if let Some(b) = self.arena_events.bounty {
+            mix(&mut h, b.expires as u64);
+            for v in [b.x, b.y, b.hp, b.max_hp] {
+                mix(&mut h, v.to_bits() as u64);
+            }
+        }
         mix(&mut h, self.graze_charge as u64);
         mix(&mut h, self.snap_cooldown as u64);
         mix(&mut h, self.player_iframes as u64);
