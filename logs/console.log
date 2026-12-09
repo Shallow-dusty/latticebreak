@@ -1,0 +1,7 @@
+[2026-12-09T11:34:06.766Z] [title] WebGL: {"renderer":"WebKit WebGL","vendor":"WebKit","version":"WebGL 2.0 (OpenGL ES 3.0 Chromium)","unmaskedRenderer":"ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Tesla T4 (0x00001EB8)), NVIDIA)","unmaskedVendor":"Google Inc. (NVIDIA)","glError":0,"contextLost":false}
+[2026-12-09T11:34:39.442Z] [act2-gate] highlight at 8157ms tick 8290
+[2026-12-09T11:34:39.992Z] [act2-gate] keyframe 03-act2-gate.png at 8468ms
+[2026-12-09T11:34:49.111Z] [act3] keyframe 04-act3-combat.png at 4007ms
+[2026-12-09T11:35:13.440Z] [act3-bounty] highlight at 12644ms tick 18036
+[2026-12-09T11:35:22.506Z] [act4] keyframe 05-act4-boss.png at 4001ms
+[2026-12-09T11:35:30.700Z] [act4] highlight at 12464ms tick 24447

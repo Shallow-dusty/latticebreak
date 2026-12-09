@@ -1,0 +1,2618 @@
+{
+  "glMode": "gpu",
+  "gl": {
+    "renderer": "WebKit WebGL",
+    "vendor": "WebKit",
+    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "unmaskedRenderer": "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Tesla T4 (0x00001EB8)), NVIDIA)",
+    "unmaskedVendor": "Google Inc. (NVIDIA)",
+    "glError": 0,
+    "contextLost": false
+  },
+  "scenes": {
+    "title": {
+      "segment": 1,
+      "wallStart": 1796816046.762,
+      "durationMs": 7268,
+      "highlightMs": null
+    },
+    "act2": {
+      "url": "/?bot=skilled&seed=20261209&act=2&prestep=540&hud=telemetry",
+      "shotName": null,
+      "samples": [
+        {
+          "tMs": 0,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.25,
+          "wasmSimMs": 0.246,
+          "tick": 7809,
+          "act": 2,
+          "level": 6,
+          "score": 4020,
+          "maxChain": 24,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 99,
+          "activeShards": 30,
+          "activeBullets": 119,
+          "activeParticles": 4,
+          "gpuInstances": 266,
+          "latticeMaxStrain": 31.37,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 2003,
+          "phase": 1,
+          "hp": 3,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 59.99,
+          "wasmSimMs": 0.325,
+          "tick": 7925,
+          "act": 2,
+          "level": 6,
+          "score": 16228,
+          "maxChain": 36,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 103,
+          "activeShards": 21,
+          "activeBullets": 138,
+          "activeParticles": 0,
+          "gpuInstances": 276,
+          "latticeMaxStrain": 35.73,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": "×36 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 4012,
+          "phase": 1,
+          "hp": 3,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 59.99,
+          "wasmSimMs": 0.266,
+          "tick": 8045,
+          "act": 2,
+          "level": 6,
+          "score": 16978,
+          "maxChain": 36,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 125,
+          "activeShards": 44,
+          "activeBullets": 165,
+          "activeParticles": 0,
+          "gpuInstances": 350,
+          "latticeMaxStrain": 7.6,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 6008,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60,
+          "wasmSimMs": 0.264,
+          "tick": 8163,
+          "act": 2,
+          "level": 6,
+          "score": 94064,
+          "maxChain": 93,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 112,
+          "activeShards": 29,
+          "activeBullets": 171,
+          "activeParticles": 0,
+          "gpuInstances": 328,
+          "latticeMaxStrain": 19.36,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": "×93 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 8150,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.01,
+          "wasmSimMs": 0.278,
+          "tick": 8291,
+          "act": 2,
+          "level": 6,
+          "score": 104664,
+          "maxChain": 93,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 131,
+          "activeShards": 46,
+          "activeBullets": 193,
+          "activeParticles": 40,
+          "gpuInstances": 431,
+          "latticeMaxStrain": 28.59,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 10006,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.01,
+          "wasmSimMs": 0.26,
+          "tick": 8403,
+          "act": 2,
+          "level": 6,
+          "score": 114940,
+          "maxChain": 93,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 145,
+          "activeShards": 36,
+          "activeBullets": 235,
+          "activeParticles": 3,
+          "gpuInstances": 434,
+          "latticeMaxStrain": 8.76,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 12013,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.01,
+          "wasmSimMs": 0.253,
+          "tick": 8520,
+          "act": 2,
+          "level": 7,
+          "score": 580744,
+          "maxChain": 157,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 110,
+          "activeShards": 10,
+          "activeBullets": 188,
+          "activeParticles": 0,
+          "gpuInstances": 319,
+          "latticeMaxStrain": 58.93,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": "×157 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 14152,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 59.99,
+          "wasmSimMs": 0.255,
+          "tick": 8648,
+          "act": 2,
+          "level": 7,
+          "score": 608043,
+          "maxChain": 157,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 138,
+          "activeShards": 41,
+          "activeBullets": 179,
+          "activeParticles": 0,
+          "gpuInstances": 370,
+          "latticeMaxStrain": 10.28,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": false,
+            "banner": null
+          }
+        }
+      ],
+      "events": [
+        {
+          "tMs": 0,
+          "bossBar": false,
+          "tick": 7809,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "bossShield": false,
+          "tick": 7809,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "signal": "GATE · CROSS TO SHATTER",
+          "tick": 7809,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "overlay": false,
+          "tick": 7809,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "banner": null,
+          "tick": 7809,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 1692,
+          "banner": "×36 CHAIN DETONATION",
+          "tick": 7906,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 2928,
+          "banner": null,
+          "tick": 7980,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 4779,
+          "banner": "×58 CHAIN DETONATION",
+          "tick": 8089,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 4934,
+          "banner": "×84 CHAIN DETONATION",
+          "tick": 8099,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 5087,
+          "banner": "×93 CHAIN DETONATION",
+          "tick": 8108,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 6317,
+          "banner": null,
+          "tick": 8182,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 11551,
+          "banner": "×47 CHAIN DETONATION",
+          "tick": 8494,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 11704,
+          "banner": "×127 CHAIN DETONATION",
+          "tick": 8501,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 11860,
+          "banner": "×157 CHAIN DETONATION",
+          "tick": 8510,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 12166,
+          "signal": null,
+          "tick": 8529,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 12928,
+          "banner": null,
+          "tick": 8574,
+          "openGate": 0,
+          "bountySec": 0
+        }
+      ],
+      "highlightMs": null,
+      "durationMs": 14616,
+      "screenshot": null,
+      "glAfter": {
+        "renderer": "WebKit WebGL",
+        "vendor": "WebKit",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "unmaskedRenderer": "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Tesla T4 (0x00001EB8)), NVIDIA)",
+        "unmaskedVendor": "Google Inc. (NVIDIA)",
+        "glError": 0,
+        "contextLost": false
+      },
+      "wallStart": 1796816055.357,
+      "postMs": 6000,
+      "segment": 2
+    },
+    "act2-gate": {
+      "url": "/?bot=skilled&seed=20261261&act=2&prestep=540&hud=telemetry",
+      "shotName": "03-act2-gate.png",
+      "samples": [
+        {
+          "tMs": 0,
+          "phase": 1,
+          "hp": 3,
+          "maxHp": 4,
+          "seed": 20261261,
+          "fps": 59.87,
+          "wasmSimMs": 0.25,
+          "tick": 7804,
+          "act": 2,
+          "level": 6,
+          "score": 3599,
+          "maxChain": 11,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 96,
+          "activeShards": 28,
+          "activeBullets": 93,
+          "activeParticles": 40,
+          "gpuInstances": 281,
+          "latticeMaxStrain": 75,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 2148,
+          "phase": 1,
+          "hp": 3,
+          "maxHp": 4,
+          "seed": 20261261,
+          "fps": 60.02,
+          "wasmSimMs": 0.227,
+          "tick": 7933,
+          "act": 2,
+          "level": 6,
+          "score": 3971,
+          "maxChain": 11,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 116,
+          "activeShards": 30,
+          "activeBullets": 128,
+          "activeParticles": 0,
+          "gpuInstances": 290,
+          "latticeMaxStrain": 4.89,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 4147,
+          "phase": 1,
+          "hp": 3,
+          "maxHp": 4,
+          "seed": 20261261,
+          "fps": 59.98,
+          "wasmSimMs": 0.223,
+          "tick": 8053,
+          "act": 2,
+          "level": 6,
+          "score": 4516,
+          "maxChain": 11,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 137,
+          "activeShards": 34,
+          "activeBullets": 150,
+          "activeParticles": 11,
+          "gpuInstances": 349,
+          "latticeMaxStrain": 6.58,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 6151,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261261,
+          "fps": 60.02,
+          "wasmSimMs": 0.252,
+          "tick": 8171,
+          "act": 2,
+          "level": 7,
+          "score": 370221,
+          "maxChain": 231,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 82,
+          "activeShards": 18,
+          "activeBullets": 93,
+          "activeParticles": 6,
+          "gpuInstances": 215,
+          "latticeMaxStrain": 30.96,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": "×231 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 8005,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261261,
+          "fps": 60,
+          "wasmSimMs": 0.265,
+          "tick": 8282,
+          "act": 2,
+          "level": 7,
+          "score": 375977,
+          "maxChain": 231,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 102,
+          "activeShards": 11,
+          "activeBullets": 75,
+          "activeParticles": 0,
+          "gpuInstances": 207,
+          "latticeMaxStrain": 8.46,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 10091,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261261,
+          "fps": 59.94,
+          "wasmSimMs": 0.288,
+          "tick": 8406,
+          "act": 2,
+          "level": 7,
+          "score": 401594,
+          "maxChain": 231,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 107,
+          "activeShards": 50,
+          "activeBullets": 84,
+          "activeParticles": 2,
+          "gpuInstances": 256,
+          "latticeMaxStrain": 9.85,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 12076,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261261,
+          "fps": 60.02,
+          "wasmSimMs": 0.203,
+          "tick": 8523,
+          "act": 2,
+          "level": 7,
+          "score": 612755,
+          "maxChain": 231,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 98,
+          "activeShards": 39,
+          "activeBullets": 106,
+          "activeParticles": 0,
+          "gpuInstances": 256,
+          "latticeMaxStrain": 46.97,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": false,
+            "banner": "×98 CHAIN DETONATION"
+          }
+        }
+      ],
+      "events": [
+        {
+          "tMs": 0,
+          "bossBar": false,
+          "tick": 7804,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "bossShield": false,
+          "tick": 7804,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "signal": "GATE · CROSS TO SHATTER",
+          "tick": 7804,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "overlay": false,
+          "tick": 7804,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "banner": null,
+          "tick": 7804,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 5069,
+          "banner": "×100 CHAIN DETONATION",
+          "tick": 8106,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 5221,
+          "banner": "×130 CHAIN DETONATION",
+          "tick": 8115,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 5372,
+          "banner": "×177 CHAIN DETONATION",
+          "tick": 8124,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 5527,
+          "banner": "×220 CHAIN DETONATION",
+          "tick": 8134,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 5679,
+          "banner": "×231 CHAIN DETONATION",
+          "tick": 8143,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 6926,
+          "banner": null,
+          "tick": 8218,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8157,
+          "signal": null,
+          "tick": 8290,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8157,
+          "banner": "REFRACTION GATE SHATTERED",
+          "tick": 8290,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 10091,
+          "banner": null,
+          "tick": 8406,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 11468,
+          "banner": "×40 CHAIN DETONATION",
+          "tick": 8486,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 11621,
+          "banner": "×85 CHAIN DETONATION",
+          "tick": 8495,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 11772,
+          "banner": "×98 CHAIN DETONATION",
+          "tick": 8504,
+          "openGate": 0,
+          "bountySec": 0
+        }
+      ],
+      "highlightMs": 8157,
+      "durationMs": 12233,
+      "screenshot": {
+        "tMs": 8468,
+        "phase": 1,
+        "hp": 4,
+        "maxHp": 4,
+        "seed": 20261261,
+        "fps": 59.99,
+        "wasmSimMs": 0.31,
+        "tick": 8308,
+        "act": 2,
+        "level": 7,
+        "score": 382977,
+        "maxChain": 231,
+        "openGate": 0,
+        "bountySec": 0,
+        "activeEnemies": 99,
+        "activeShards": 57,
+        "activeBullets": 70,
+        "activeParticles": 6,
+        "gpuInstances": 246,
+        "latticeMaxStrain": 55.47,
+        "dom": {
+          "bossBar": false,
+          "bossLabel": "MONOLITH PRISM",
+          "bossShield": false,
+          "bossShieldText": "",
+          "signal": null,
+          "overlay": false,
+          "banner": "REFRACTION GATE SHATTERED"
+        }
+      },
+      "glAfter": {
+        "renderer": "WebKit WebGL",
+        "vendor": "WebKit",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "unmaskedRenderer": "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Tesla T4 (0x00001EB8)), NVIDIA)",
+        "unmaskedVendor": "Google Inc. (NVIDIA)",
+        "glError": 0,
+        "contextLost": false
+      },
+      "wallStart": 1796816071.28,
+      "postMs": 4000,
+      "segment": 3
+    },
+    "act3": {
+      "url": "/?bot=skilled&seed=20261209&act=3&prestep=540&hud=telemetry",
+      "shotName": "04-act3-combat.png",
+      "samples": [
+        {
+          "tMs": 0,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.29,
+          "wasmSimMs": 0.292,
+          "tick": 15007,
+          "act": 3,
+          "level": 12,
+          "score": 28298,
+          "maxChain": 39,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 208,
+          "activeShards": 78,
+          "activeBullets": 252,
+          "activeParticles": 6,
+          "gpuInstances": 559,
+          "latticeMaxStrain": 21.23,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 2014,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60,
+          "wasmSimMs": 0.26,
+          "tick": 15126,
+          "act": 3,
+          "level": 12,
+          "score": 218507,
+          "maxChain": 154,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 201,
+          "activeShards": 66,
+          "activeBullets": 215,
+          "activeParticles": 43,
+          "gpuInstances": 545,
+          "latticeMaxStrain": 33.97,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 4007,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.01,
+          "wasmSimMs": 0.265,
+          "tick": 15244,
+          "act": 3,
+          "level": 12,
+          "score": 440906,
+          "maxChain": 154,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 211,
+          "activeShards": 49,
+          "activeBullets": 270,
+          "activeParticles": 303,
+          "gpuInstances": 904,
+          "latticeMaxStrain": 75,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": "×104 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 6001,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 58.86,
+          "wasmSimMs": 0.357,
+          "tick": 15361,
+          "act": 3,
+          "level": 13,
+          "score": 1478303,
+          "maxChain": 211,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 179,
+          "activeShards": 55,
+          "activeBullets": 268,
+          "activeParticles": 547,
+          "gpuInstances": 1112,
+          "latticeMaxStrain": 75,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": "×211 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 8011,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.02,
+          "wasmSimMs": 0.287,
+          "tick": 15480,
+          "act": 3,
+          "level": 13,
+          "score": 2101439,
+          "maxChain": 270,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 207,
+          "activeShards": 42,
+          "activeBullets": 280,
+          "activeParticles": 3,
+          "gpuInstances": 549,
+          "latticeMaxStrain": 70.8,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": "×55 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 10025,
+          "phase": 1,
+          "hp": 3,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.01,
+          "wasmSimMs": 0.319,
+          "tick": 15597,
+          "act": 3,
+          "level": 13,
+          "score": 2141598,
+          "maxChain": 270,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 243,
+          "activeShards": 47,
+          "activeBullets": 314,
+          "activeParticles": 0,
+          "gpuInstances": 622,
+          "latticeMaxStrain": 70.42,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 12017,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60,
+          "wasmSimMs": 0.328,
+          "tick": 15714,
+          "act": 3,
+          "level": 13,
+          "score": 3320386,
+          "maxChain": 270,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 225,
+          "activeShards": 93,
+          "activeBullets": 323,
+          "activeParticles": 12,
+          "gpuInstances": 666,
+          "latticeMaxStrain": 17.29,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": "×267 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 14027,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60,
+          "wasmSimMs": 0.335,
+          "tick": 15833,
+          "act": 3,
+          "level": 14,
+          "score": 4959537,
+          "maxChain": 331,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 166,
+          "activeShards": 132,
+          "activeBullets": 250,
+          "activeParticles": 840,
+          "gpuInstances": 1448,
+          "latticeMaxStrain": 75,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": false,
+            "banner": "×331 CHAIN DETONATION"
+          }
+        }
+      ],
+      "events": [
+        {
+          "tMs": 0,
+          "bossBar": false,
+          "tick": 15007,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "bossShield": false,
+          "tick": 15007,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "signal": "GATE · CROSS TO SHATTER",
+          "tick": 15007,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "overlay": false,
+          "tick": 15007,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "banner": null,
+          "tick": 15007,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 307,
+          "banner": "×119 CHAIN DETONATION",
+          "tick": 15023,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 470,
+          "banner": "×154 CHAIN DETONATION",
+          "tick": 15033,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 1701,
+          "banner": null,
+          "tick": 15107,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 3854,
+          "banner": "×61 CHAIN DETONATION",
+          "tick": 15235,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 4007,
+          "banner": "×104 CHAIN DETONATION",
+          "tick": 15244,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 4434,
+          "banner": "×142 CHAIN DETONATION",
+          "tick": 15269,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 5535,
+          "banner": null,
+          "tick": 15335,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 5691,
+          "banner": "×28 CHAIN DETONATION",
+          "tick": 15344,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 5847,
+          "banner": "×84 CHAIN DETONATION",
+          "tick": 15350,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 6001,
+          "banner": "×211 CHAIN DETONATION",
+          "tick": 15361,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 6159,
+          "banner": "×260 CHAIN DETONATION",
+          "tick": 15371,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 6312,
+          "banner": "×270 CHAIN DETONATION",
+          "tick": 15380,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 7389,
+          "banner": null,
+          "tick": 15444,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 7703,
+          "banner": "×37 CHAIN DETONATION",
+          "tick": 15463,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 7855,
+          "banner": "×55 CHAIN DETONATION",
+          "tick": 15470,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8946,
+          "banner": null,
+          "tick": 15536,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 10636,
+          "banner": "×51 CHAIN DETONATION",
+          "tick": 15633,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 10789,
+          "banner": "×184 CHAIN DETONATION",
+          "tick": 15640,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 10941,
+          "banner": "×267 CHAIN DETONATION",
+          "tick": 15649,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 12170,
+          "signal": null,
+          "tick": 15723,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 12170,
+          "banner": null,
+          "tick": 15723,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 13723,
+          "banner": "×42 CHAIN DETONATION",
+          "tick": 15816,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 13875,
+          "banner": "×141 CHAIN DETONATION",
+          "tick": 15823,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 14027,
+          "banner": "×331 CHAIN DETONATION",
+          "tick": 15833,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 14182,
+          "banner": "×383 CHAIN DETONATION",
+          "tick": 15842,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 14347,
+          "banner": "×431 CHAIN DETONATION",
+          "tick": 15852,
+          "openGate": 0,
+          "bountySec": 0
+        }
+      ],
+      "highlightMs": null,
+      "durationMs": 14658,
+      "screenshot": {
+        "tMs": 4007,
+        "phase": 1,
+        "hp": 4,
+        "maxHp": 4,
+        "seed": 20261209,
+        "fps": 60.01,
+        "wasmSimMs": 0.265,
+        "tick": 15244,
+        "act": 3,
+        "level": 12,
+        "score": 440906,
+        "maxChain": 154,
+        "openGate": 1,
+        "bountySec": 0,
+        "activeEnemies": 211,
+        "activeShards": 49,
+        "activeBullets": 270,
+        "activeParticles": 303,
+        "gpuInstances": 904,
+        "latticeMaxStrain": 75,
+        "dom": {
+          "bossBar": false,
+          "bossLabel": "MONOLITH PRISM",
+          "bossShield": false,
+          "bossShieldText": "",
+          "signal": "GATE · CROSS TO SHATTER",
+          "overlay": false,
+          "banner": "×104 CHAIN DETONATION"
+        }
+      },
+      "glAfter": {
+        "renderer": "WebKit WebGL",
+        "vendor": "WebKit",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "unmaskedRenderer": "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Tesla T4 (0x00001EB8)), NVIDIA)",
+        "unmaskedVendor": "Google Inc. (NVIDIA)",
+        "glError": 0,
+        "contextLost": false
+      },
+      "wallStart": 1796816084.827,
+      "postMs": 6000,
+      "segment": 4
+    },
+    "act3-bounty": {
+      "url": "/?bot=skilled&seed=20261218&act=3&prestep=2900&hud=telemetry",
+      "shotName": null,
+      "samples": [
+        {
+          "tMs": 0,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261218,
+          "fps": 63.45,
+          "wasmSimMs": 0.218,
+          "tick": 17287,
+          "act": 3,
+          "level": 17,
+          "score": 23362036,
+          "maxChain": 891,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 88,
+          "activeShards": 32,
+          "activeBullets": 31,
+          "activeParticles": 0,
+          "gpuInstances": 165,
+          "latticeMaxStrain": 34.75,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": "×891 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 2142,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261218,
+          "fps": 60.02,
+          "wasmSimMs": 0.282,
+          "tick": 17416,
+          "act": 3,
+          "level": 17,
+          "score": 23413516,
+          "maxChain": 891,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 147,
+          "activeShards": 29,
+          "activeBullets": 49,
+          "activeParticles": 1,
+          "gpuInstances": 243,
+          "latticeMaxStrain": 75,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 4138,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261218,
+          "fps": 59.95,
+          "wasmSimMs": 0.249,
+          "tick": 17533,
+          "act": 3,
+          "level": 17,
+          "score": 23681274,
+          "maxChain": 891,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 173,
+          "activeShards": 38,
+          "activeBullets": 91,
+          "activeParticles": 17,
+          "gpuInstances": 335,
+          "latticeMaxStrain": 36.37,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": "×67 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 6007,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261218,
+          "fps": 60,
+          "wasmSimMs": 0.252,
+          "tick": 17643,
+          "act": 3,
+          "level": 17,
+          "score": 24320208,
+          "maxChain": 891,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 175,
+          "activeShards": 59,
+          "activeBullets": 160,
+          "activeParticles": 9,
+          "gpuInstances": 419,
+          "latticeMaxStrain": 33.41,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": "×151 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 8008,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261218,
+          "fps": 60.03,
+          "wasmSimMs": 0.247,
+          "tick": 17762,
+          "act": 3,
+          "level": 17,
+          "score": 26794769,
+          "maxChain": 891,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 158,
+          "activeShards": 47,
+          "activeBullets": 150,
+          "activeParticles": 1,
+          "gpuInstances": 372,
+          "latticeMaxStrain": 19.8,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": "×343 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 10031,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261218,
+          "fps": 59.99,
+          "wasmSimMs": 0.254,
+          "tick": 17881,
+          "act": 3,
+          "level": 18,
+          "score": 28049934,
+          "maxChain": 891,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 158,
+          "activeShards": 69,
+          "activeBullets": 93,
+          "activeParticles": 7,
+          "gpuInstances": 342,
+          "latticeMaxStrain": 41.07,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 12022,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261218,
+          "fps": 60,
+          "wasmSimMs": 0.436,
+          "tick": 18000,
+          "act": 3,
+          "level": 18,
+          "score": 28090029,
+          "maxChain": 891,
+          "openGate": 1,
+          "bountySec": 22,
+          "activeEnemies": 206,
+          "activeShards": 64,
+          "activeBullets": 184,
+          "activeParticles": 0,
+          "gpuInstances": 474,
+          "latticeMaxStrain": 21.17,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER  /  BOUNTY · 22s",
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 14019,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261218,
+          "fps": 59.98,
+          "wasmSimMs": 0.32,
+          "tick": 18118,
+          "act": 3,
+          "level": 19,
+          "score": 28966583,
+          "maxChain": 891,
+          "openGate": 1,
+          "bountySec": 0,
+          "activeEnemies": 205,
+          "activeShards": 122,
+          "activeBullets": 202,
+          "activeParticles": 95,
+          "gpuInstances": 649,
+          "latticeMaxStrain": 75,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": "GATE · CROSS TO SHATTER",
+            "overlay": false,
+            "banner": "ANOMALY CORE HARVESTED"
+          }
+        },
+        {
+          "tMs": 16040,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261218,
+          "fps": 60,
+          "wasmSimMs": 0.344,
+          "tick": 18238,
+          "act": 3,
+          "level": 19,
+          "score": 30804965,
+          "maxChain": 891,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 164,
+          "activeShards": 91,
+          "activeBullets": 165,
+          "activeParticles": 42,
+          "gpuInstances": 474,
+          "latticeMaxStrain": 75,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": false,
+            "banner": "×380 CHAIN DETONATION"
+          }
+        }
+      ],
+      "events": [
+        {
+          "tMs": 0,
+          "bossBar": false,
+          "tick": 17287,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "bossShield": false,
+          "tick": 17287,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "signal": "GATE · CROSS TO SHATTER",
+          "tick": 17287,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "overlay": false,
+          "tick": 17287,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "banner": "×891 CHAIN DETONATION",
+          "tick": 17287,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 617,
+          "banner": null,
+          "tick": 17324,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 3523,
+          "banner": "×31 CHAIN DETONATION",
+          "tick": 17498,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 3675,
+          "banner": "×59 CHAIN DETONATION",
+          "tick": 17506,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 3827,
+          "banner": "×67 CHAIN DETONATION",
+          "tick": 17515,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 4919,
+          "banner": "×31 CHAIN DETONATION",
+          "tick": 17580,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 5072,
+          "banner": "×105 CHAIN DETONATION",
+          "tick": 17587,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 5227,
+          "banner": "×151 CHAIN DETONATION",
+          "tick": 17597,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 6466,
+          "banner": "×47 CHAIN DETONATION",
+          "tick": 17669,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 6621,
+          "banner": "×111 CHAIN DETONATION",
+          "tick": 17678,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 6773,
+          "banner": "×148 CHAIN DETONATION",
+          "tick": 17688,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 6930,
+          "banner": "×268 CHAIN DETONATION",
+          "tick": 17697,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 7082,
+          "banner": "×339 CHAIN DETONATION",
+          "tick": 17706,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 7240,
+          "banner": "×343 CHAIN DETONATION",
+          "tick": 17716,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8165,
+          "banner": "×36 CHAIN DETONATION",
+          "tick": 17771,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8322,
+          "signal": null,
+          "tick": 17778,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8322,
+          "overlay": true,
+          "tick": 17778,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8322,
+          "banner": "×109 CHAIN DETONATION",
+          "tick": 17778,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8475,
+          "signal": "GATE · CROSS TO SHATTER",
+          "tick": 17788,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8475,
+          "overlay": false,
+          "tick": 17788,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8475,
+          "banner": "×173 CHAIN DETONATION",
+          "tick": 17788,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8631,
+          "banner": "×224 CHAIN DETONATION",
+          "tick": 17797,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8783,
+          "banner": "×228 CHAIN DETONATION",
+          "tick": 17806,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 9879,
+          "banner": null,
+          "tick": 17872,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 12022,
+          "signal": "GATE · CROSS TO SHATTER  /  BOUNTY · 22s",
+          "tick": 18000,
+          "openGate": 1,
+          "bountySec": 22
+        },
+        {
+          "tMs": 12487,
+          "banner": "×83 CHAIN DETONATION",
+          "tick": 18027,
+          "openGate": 1,
+          "bountySec": 22
+        },
+        {
+          "tMs": 12644,
+          "signal": "GATE · CROSS TO SHATTER",
+          "tick": 18036,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 12644,
+          "banner": "ANOMALY CORE HARVESTED",
+          "tick": 18036,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 14635,
+          "banner": null,
+          "tick": 18155,
+          "openGate": 1,
+          "bountySec": 0
+        },
+        {
+          "tMs": 15403,
+          "signal": null,
+          "tick": 18200,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 15403,
+          "banner": "×93 CHAIN DETONATION",
+          "tick": 18200,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 15561,
+          "banner": "×188 CHAIN DETONATION",
+          "tick": 18209,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 15715,
+          "banner": "×327 CHAIN DETONATION",
+          "tick": 18218,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 15866,
+          "banner": "×380 CHAIN DETONATION",
+          "tick": 18228,
+          "openGate": 0,
+          "bountySec": 0
+        }
+      ],
+      "highlightMs": 12644,
+      "durationMs": 16200,
+      "screenshot": null,
+      "glAfter": {
+        "renderer": "WebKit WebGL",
+        "vendor": "WebKit",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "unmaskedRenderer": "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Tesla T4 (0x00001EB8)), NVIDIA)",
+        "unmaskedVendor": "Google Inc. (NVIDIA)",
+        "glError": 0,
+        "contextLost": false
+      },
+      "wallStart": 1796816100.795,
+      "postMs": 3500,
+      "segment": 5
+    },
+    "act4": {
+      "url": "/?bot=skilled&seed=20261209&act=4&prestep=240&hud=telemetry",
+      "shotName": "05-act4-boss.png",
+      "samples": [
+        {
+          "tMs": 0,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.28,
+          "wasmSimMs": 0.283,
+          "tick": 23705,
+          "act": 4,
+          "level": 18,
+          "score": 4917,
+          "maxChain": 18,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 152,
+          "activeShards": 62,
+          "activeBullets": 85,
+          "activeParticles": 7,
+          "gpuInstances": 317,
+          "latticeMaxStrain": 26.29,
+          "dom": {
+            "bossBar": true,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": true,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 2004,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.03,
+          "wasmSimMs": 0.355,
+          "tick": 23824,
+          "act": 4,
+          "level": 18,
+          "score": 241416,
+          "maxChain": 191,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 151,
+          "activeShards": 20,
+          "activeBullets": 131,
+          "activeParticles": 0,
+          "gpuInstances": 315,
+          "latticeMaxStrain": 39.65,
+          "dom": {
+            "bossBar": true,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": true,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": false,
+            "banner": "×191 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 4001,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 59.98,
+          "wasmSimMs": 0.246,
+          "tick": 23941,
+          "act": 4,
+          "level": 18,
+          "score": 525032,
+          "maxChain": 191,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 168,
+          "activeShards": 28,
+          "activeBullets": 205,
+          "activeParticles": 4,
+          "gpuInstances": 419,
+          "latticeMaxStrain": 45.13,
+          "dom": {
+            "bossBar": true,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": true,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": false,
+            "banner": "×120 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 6114,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.01,
+          "wasmSimMs": 0.28,
+          "tick": 24068,
+          "act": 4,
+          "level": 18,
+          "score": 551359,
+          "maxChain": 191,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 212,
+          "activeShards": 61,
+          "activeBullets": 257,
+          "activeParticles": 6,
+          "gpuInstances": 551,
+          "latticeMaxStrain": 26.9,
+          "dom": {
+            "bossBar": true,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": true,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 8137,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60,
+          "wasmSimMs": 0.33,
+          "tick": 24188,
+          "act": 4,
+          "level": 18,
+          "score": 2860138,
+          "maxChain": 349,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 171,
+          "activeShards": 39,
+          "activeBullets": 237,
+          "activeParticles": 689,
+          "gpuInstances": 1196,
+          "latticeMaxStrain": 75,
+          "dom": {
+            "bossBar": true,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": true,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": false,
+            "banner": "×349 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 10001,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60,
+          "wasmSimMs": 0.289,
+          "tick": 24299,
+          "act": 4,
+          "level": 18,
+          "score": 3982916,
+          "maxChain": 443,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 197,
+          "activeShards": 11,
+          "activeBullets": 282,
+          "activeParticles": 11,
+          "gpuInstances": 516,
+          "latticeMaxStrain": 21.52,
+          "dom": {
+            "bossBar": true,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": true,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 12003,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60,
+          "wasmSimMs": 0.386,
+          "tick": 24420,
+          "act": 4,
+          "level": 18,
+          "score": 4014596,
+          "maxChain": 443,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 254,
+          "activeShards": 30,
+          "activeBullets": 333,
+          "activeParticles": 6,
+          "gpuInstances": 635,
+          "latticeMaxStrain": 32.1,
+          "dom": {
+            "bossBar": true,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": true,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": false,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 14008,
+          "phase": 1,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.01,
+          "wasmSimMs": 0.256,
+          "tick": 24537,
+          "act": 4,
+          "level": 19,
+          "score": 6937639,
+          "maxChain": 443,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 180,
+          "activeShards": 53,
+          "activeBullets": 214,
+          "activeParticles": 2,
+          "gpuInstances": 462,
+          "latticeMaxStrain": 27.98,
+          "dom": {
+            "bossBar": true,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": false,
+            "banner": "×401 CHAIN DETONATION"
+          }
+        },
+        {
+          "tMs": 16025,
+          "phase": 3,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60,
+          "wasmSimMs": 0.036,
+          "tick": 24633,
+          "act": 4,
+          "level": 19,
+          "score": 7559708,
+          "maxChain": 443,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 195,
+          "activeShards": 72,
+          "activeBullets": 283,
+          "activeParticles": 0,
+          "gpuInstances": 555,
+          "latticeMaxStrain": 34.08,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": true,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 18004,
+          "phase": 3,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.02,
+          "wasmSimMs": 0.008,
+          "tick": 24633,
+          "act": 4,
+          "level": 19,
+          "score": 7559708,
+          "maxChain": 443,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 195,
+          "activeShards": 72,
+          "activeBullets": 283,
+          "activeParticles": 0,
+          "gpuInstances": 555,
+          "latticeMaxStrain": 34.08,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": true,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 20149,
+          "phase": 3,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60,
+          "wasmSimMs": 0.007,
+          "tick": 24633,
+          "act": 4,
+          "level": 19,
+          "score": 7559708,
+          "maxChain": 443,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 195,
+          "activeShards": 72,
+          "activeBullets": 283,
+          "activeParticles": 0,
+          "gpuInstances": 555,
+          "latticeMaxStrain": 34.08,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": true,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 22134,
+          "phase": 3,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 60.02,
+          "wasmSimMs": 0.009,
+          "tick": 24633,
+          "act": 4,
+          "level": 19,
+          "score": 7559708,
+          "maxChain": 443,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 195,
+          "activeShards": 72,
+          "activeBullets": 283,
+          "activeParticles": 0,
+          "gpuInstances": 555,
+          "latticeMaxStrain": 34.08,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": true,
+            "banner": null
+          }
+        },
+        {
+          "tMs": 24123,
+          "phase": 3,
+          "hp": 4,
+          "maxHp": 4,
+          "seed": 20261209,
+          "fps": 59.99,
+          "wasmSimMs": 0.006,
+          "tick": 24633,
+          "act": 4,
+          "level": 19,
+          "score": 7559708,
+          "maxChain": 443,
+          "openGate": 0,
+          "bountySec": 0,
+          "activeEnemies": 195,
+          "activeShards": 72,
+          "activeBullets": 283,
+          "activeParticles": 0,
+          "gpuInstances": 555,
+          "latticeMaxStrain": 34.08,
+          "dom": {
+            "bossBar": false,
+            "bossLabel": "MONOLITH PRISM",
+            "bossShield": false,
+            "bossShieldText": "",
+            "signal": null,
+            "overlay": true,
+            "banner": null
+          }
+        }
+      ],
+      "events": [
+        {
+          "tMs": 0,
+          "bossBar": true,
+          "tick": 23705,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "bossShield": true,
+          "tick": 23705,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "signal": null,
+          "tick": 23705,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "overlay": false,
+          "tick": 23705,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 0,
+          "banner": null,
+          "tick": 23705,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 1224,
+          "banner": "×61 CHAIN DETONATION",
+          "tick": 23777,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 1377,
+          "banner": "×162 CHAIN DETONATION",
+          "tick": 23786,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 1528,
+          "banner": "×191 CHAIN DETONATION",
+          "tick": 23795,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 2620,
+          "banner": null,
+          "tick": 23860,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 3388,
+          "banner": "×48 CHAIN DETONATION",
+          "tick": 23907,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 3541,
+          "banner": "×88 CHAIN DETONATION",
+          "tick": 23914,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 3694,
+          "banner": "×117 CHAIN DETONATION",
+          "tick": 23923,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 3849,
+          "banner": "×120 CHAIN DETONATION",
+          "tick": 23932,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 4889,
+          "banner": null,
+          "tick": 23995,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 7517,
+          "banner": "×27 CHAIN DETONATION",
+          "tick": 24153,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 7673,
+          "banner": "×53 CHAIN DETONATION",
+          "tick": 24160,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 7826,
+          "banner": "×123 CHAIN DETONATION",
+          "tick": 24169,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 7984,
+          "banner": "×177 CHAIN DETONATION",
+          "tick": 24178,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8137,
+          "banner": "×349 CHAIN DETONATION",
+          "tick": 24188,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8305,
+          "banner": "×389 CHAIN DETONATION",
+          "tick": 24198,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8458,
+          "banner": "×424 CHAIN DETONATION",
+          "tick": 24207,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 8616,
+          "banner": "×443 CHAIN DETONATION",
+          "tick": 24216,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 9838,
+          "banner": null,
+          "tick": 24290,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 12464,
+          "bossShield": false,
+          "tick": 24447,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 12464,
+          "banner": "×43 CHAIN DETONATION",
+          "tick": 24447,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 12619,
+          "banner": "×57 CHAIN DETONATION",
+          "tick": 24453,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 12771,
+          "overlay": true,
+          "tick": 24463,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 12771,
+          "banner": "×134 CHAIN DETONATION",
+          "tick": 24463,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 12932,
+          "overlay": false,
+          "tick": 24472,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 12932,
+          "banner": "×256 CHAIN DETONATION",
+          "tick": 24472,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 13084,
+          "banner": "×378 CHAIN DETONATION",
+          "tick": 24481,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 13237,
+          "banner": "×401 CHAIN DETONATION",
+          "tick": 24491,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 14469,
+          "banner": null,
+          "tick": 24564,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 14624,
+          "banner": "×44 CHAIN DETONATION",
+          "tick": 24572,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 14781,
+          "banner": "×107 CHAIN DETONATION",
+          "tick": 24581,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 14935,
+          "banner": "×140 CHAIN DETONATION",
+          "tick": 24590,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 15712,
+          "bossBar": false,
+          "tick": 24633,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 15712,
+          "overlay": true,
+          "tick": 24633,
+          "openGate": 0,
+          "bountySec": 0
+        },
+        {
+          "tMs": 15712,
+          "banner": null,
+          "tick": 24633,
+          "openGate": 0,
+          "bountySec": 0
+        }
+      ],
+      "highlightMs": 12464,
+      "durationMs": 25038,
+      "screenshot": {
+        "tMs": 4001,
+        "phase": 1,
+        "hp": 4,
+        "maxHp": 4,
+        "seed": 20261209,
+        "fps": 59.98,
+        "wasmSimMs": 0.246,
+        "tick": 23941,
+        "act": 4,
+        "level": 18,
+        "score": 525032,
+        "maxChain": 191,
+        "openGate": 0,
+        "bountySec": 0,
+        "activeEnemies": 168,
+        "activeShards": 28,
+        "activeBullets": 205,
+        "activeParticles": 4,
+        "gpuInstances": 419,
+        "latticeMaxStrain": 45.13,
+        "dom": {
+          "bossBar": true,
+          "bossLabel": "MONOLITH PRISM",
+          "bossShield": true,
+          "bossShieldText": "",
+          "signal": null,
+          "overlay": false,
+          "banner": "×120 CHAIN DETONATION"
+        }
+      },
+      "glAfter": {
+        "renderer": "WebKit WebGL",
+        "vendor": "WebKit",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "unmaskedRenderer": "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Tesla T4 (0x00001EB8)), NVIDIA)",
+        "unmaskedVendor": "Google Inc. (NVIDIA)",
+        "glError": 0,
+        "contextLost": false
+      },
+      "wallStart": 1796816118.231,
+      "postMs": 6000,
+      "segment": 6
+    }
+  },
+  "codexOpen": true,
+  "codexClosed": true,
+  "counts": {
+    "consoleErrors": 0,
+    "consoleWarnings": 0,
+    "pageErrors": 0,
+    "webglErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  "frames": 5330
+}
