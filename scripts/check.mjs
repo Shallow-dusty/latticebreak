@@ -68,6 +68,13 @@ run("Headless Monte Carlo smoke sweep (10 runs)", "cargo", [
   "--profile",
   "skilled",
 ]);
+if (mode === "release") {
+  run("Headless balance corridors (20 seeds × 3 profiles)", "cargo", [
+    "run", "--release", "-p", "sim-cli", "--", "sweep",
+    "--runs", "20", "--profile", "all", "--assert-balance",
+  ]);
+}
+
 run("Vite production build", "npm", ["run", "build"], path.join(rootDir, "web"));
 
 if (mode === "full") {
@@ -79,9 +86,15 @@ if (mode === "full") {
 run("Package itch.io HTML5 ZIP", "bash", ["scripts/pack-itch.sh"]);
 const zipPath = path.join(rootDir, "dist", "latticebreak-itch.zip");
 const zipKb = Math.ceil(fs.statSync(zipPath).size / 1024);
-const maxKb = 2500; // generous budget even with optional WebP art
-if (zipKb > maxKb) {
+const maxKb = 500;
+const wasmPath = path.join(rootDir, "web/public/wasm/latticebreak_sim.wasm");
+const wasmKb = (await import("node:zlib")).gzipSync(fs.readFileSync(wasmPath)).length / 1024;
+if (wasmKb >= 150) {
+  console.error(`FAILED: WASM gzip is ${wasmKb.toFixed(1)} KB (budget < 150 KB).`);
+  process.exit(1);
+}
+if (fs.statSync(zipPath).size >= maxKb * 1024) {
   console.error(`FAILED: itch.io ZIP ${zipKb} KB exceeds ${maxKb} KB gate.`);
   process.exit(1);
 }
-console.log(`\nALL RELEASE GATES PASSED (itch.io ZIP: ${zipKb} KB <= ${maxKb} KB).`);
+console.log(`\nALL RELEASE GATES PASSED (itch.io ZIP: ${zipKb} KB < ${maxKb} KB; WASM gzip: ${wasmKb.toFixed(1)} KB).`);

@@ -2,6 +2,7 @@ import { SynthAudio } from "./audio/synthAudio";
 import { InputController } from "./input";
 import { Gl2Renderer } from "./renderer/gl2Renderer";
 import { HudController } from "./ui/hud";
+import { LaunchMenu } from "./ui/launch";
 import { SimBridge, type AudioEvent } from "./wasmBridge";
 
 /**
@@ -35,16 +36,21 @@ async function boot(): Promise<void> {
   const hud = new HudController();
   const input = new InputController(canvas);
 
-  const initialSeed = Number(params.get("seed") ?? "20261209") || 20261209;
+  const requestedSeed = Number(params.get("seed"));
+  const hasSeed = params.has("seed") && Number.isSafeInteger(requestedSeed) && requestedSeed >= 0;
+  const initialSeed = hasSeed ? requestedSeed : 20261209;
   const botName = (params.get("bot") ?? "off").toLowerCase();
   const botMap: Record<string, number> = { off: 0, casual: 1, balanced: 2, skilled: 3 };
 
-  sim.init(initialSeed, 0);
-  if (botMap[botName]) sim.setBotMode(botMap[botName]);
+  let launched = Object.hasOwn(botMap, botName) && botMap[botName] > 0;
+  let runSeed = initialSeed;
+  let runChassis = 0;
+  sim.init(runSeed, runChassis);
+  if (launched) sim.setBotMode(botMap[botName]);
   const actJump = Number(params.get("act") ?? "0");
-  if (actJump >= 2 && actJump <= 4) sim.debugJumpWave(actJump);
+  if (launched && actJump >= 2 && actJump <= 4) sim.debugJumpWave(actJump);
   const prestep = Number(params.get("prestep") ?? "0");
-  if (prestep > 0) {
+  if (launched && prestep > 0) {
     for (let i = 0; i < Math.min(prestep, 3600); i++) {
       sim.step(0, 0, 960, 540, 0);
     }
@@ -52,18 +58,30 @@ async function boot(): Promise<void> {
   if (params.get("hud") === "clean") hud.setTelemetryVisible(false);
   if (params.get("mute") === "1") audio.setMuted(true);
 
-  const restart = (seed = initialSeed, chassis = 0) => {
+  const restart = (seed = runSeed, chassis = runChassis) => {
+    runSeed = seed;
+    runChassis = chassis;
     sim.init(seed, chassis);
-    if (botMap[botName]) sim.setBotMode(botMap[botName]);
+    if (Object.hasOwn(botMap, botName)) sim.setBotMode(botMap[botName]);
+    input.clear();
   };
+  const hudLayer = document.getElementById("hud")!;
+  hudLayer.classList.toggle("hidden", !launched);
+  const menu = new LaunchMenu(!launched, () => hasSeed ? requestedSeed : Date.now(), (seed, chassis) => {
+    audio.unlock(); // Keep the AudioContext unlock inside the user gesture.
+    launched = true;
+    hudLayer.classList.remove("hidden");
+    restart(seed, chassis);
+  });
 
+  input.enabled = () => launched && !menu.codexOpen;
   input.onFirstInteraction = () => audio.unlock();
   input.onRestart = () => restart();
   input.onToggleTelemetry = () => hud.toggleTelemetry();
 
   // Keyboard shortcuts 1/2/3 during LevelUp card selection
   window.addEventListener("keydown", (e) => {
-    if (sim.readHud().phase === 2) {
+    if (launched && !menu.codexOpen && sim.readHud().phase === 2) {
       if (e.key === "1") sim.chooseUpgrade(0);
       else if (e.key === "2") sim.chooseUpgrade(1);
       else if (e.key === "3") sim.chooseUpgrade(2);
@@ -85,6 +103,10 @@ async function boot(): Promise<void> {
     getTelemetry: () => {
       const h = sim.readHud();
       return {
+        phase: h.phase,
+        hp: h.hp,
+        maxHp: h.maxHp,
+        seed: runSeed,
         fps: Number(fpsSmoothed.toFixed(2)),
         wasmSimMs: Number(wasmMsSmoothed.toFixed(3)),
         tick: h.tick,
@@ -113,10 +135,14 @@ async function boot(): Promise<void> {
     fpsSmoothed = fpsSmoothed * 0.92 + (1 / rawDt) * 0.08;
     accum += rawDt;
 
-    const polled = input.poll();
+    if (!launched || menu.codexOpen) {
+      accum = 0;
+      input.clear();
+    }
     let stepMs = 0;
     let steps = 0;
     while (accum >= FIXED_STEP && steps < 3) {
+      const polled = input.poll();
       const t0 = performance.now();
       sim.step(polled.moveX, polled.moveY, polled.aimX, polled.aimY, polled.flags);
       stepMs += performance.now() - t0;
@@ -130,6 +156,7 @@ async function boot(): Promise<void> {
     }
 
     const h = sim.readHud();
+    input.setCameraShake(h.cameraShakeX, h.cameraShakeY);
     const lattice = sim.getLatticeVertsSlice();
     const inst = sim.getInstancesSlice();
     renderer.render(
@@ -148,7 +175,9 @@ async function boot(): Promise<void> {
       wasmMsSmoothed,
       h.phase === 2 ? sim.readUpgradeChoices() : [],
       (slot) => sim.chooseUpgrade(slot),
-      () => restart()
+      () => restart(),
+      () => sim.enterEndless(),
+      () => menu.openCodex()
     );
 
     requestAnimationFrame(frame);

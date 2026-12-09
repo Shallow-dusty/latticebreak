@@ -17,6 +17,10 @@ export class HudController {
   private readonly modalBody = document.getElementById("modal-body")!;
 
   private lastPhase = -1;
+  private chainTick = -1;
+  private lastTick = -1;
+  private lastChain = 0;
+  private readonly banner = document.getElementById("chain-banner")!;
   private telemetryVisible = true;
 
   setTelemetryVisible(visible: boolean): void {
@@ -34,7 +38,9 @@ export class HudController {
     wasmMs: number,
     choices: UpgradeChoice[],
     onPickUpgrade: (slot: number) => void,
-    onRestart: () => void
+    onRestart: () => void,
+    onEndless: () => void,
+    onCodex: () => void
   ): void {
     // Integrity pips
     if (this.hpPips.childElementCount !== h.maxHp) {
@@ -87,13 +93,25 @@ export class HudController {
       this.bossBar.classList.add("hidden");
     }
 
+    if (h.tick < this.lastTick) {
+      this.chainTick = -1;
+      this.lastChain = 0;
+    }
+    if (h.activeChainCount >= 15 && h.activeChainCount !== this.lastChain) {
+      this.chainTick = h.tick;
+      this.banner.textContent = `×${h.activeChainCount} CHAIN DETONATION`;
+    }
+    this.lastTick = h.tick;
+    this.lastChain = h.activeChainCount;
+    this.banner.classList.toggle("hidden", this.chainTick < 0 || h.tick - this.chainTick > 68 || h.phase === 3 || h.phase === 4);
+
     // Phase-change driven overlays (LevelUp=2, Victory=3, GameOver=4)
     if (h.phase !== this.lastPhase) {
       this.lastPhase = h.phase;
       if (h.phase === 2) {
-        this.renderLevelUp(h.level, choices, onPickUpgrade);
+        this.renderLevelUp(h.level, choices, onPickUpgrade, onCodex);
       } else if (h.phase === 3 || h.phase === 4) {
-        this.renderEndModal(h, onRestart);
+        this.renderEndModal(h, onRestart, onEndless);
       } else {
         this.overlay.classList.add("hidden");
       }
@@ -103,10 +121,13 @@ export class HudController {
   private renderLevelUp(
     level: number,
     choices: UpgradeChoice[],
-    onPick: (slot: number) => void
+    onPick: (slot: number) => void,
+    onCodex: () => void
   ): void {
     this.overlay.classList.remove("hidden");
-    this.modalBody.innerHTML = `<h2>LEVEL ${level} // SELECT RESONANCE MODULE</h2><div class="cards" id="card-grid"></div>`;
+    this.modalBody.innerHTML = `<h2>LEVEL ${level} // SELECT RESONANCE MODULE</h2><div class="cards" id="card-grid"></div>
+      <div class="end-actions"><button class="btn" id="upgrade-codex">RESONANCE CODEX [C]</button></div>`;
+    document.getElementById("upgrade-codex")!.onclick = onCodex;
     const grid = document.getElementById("card-grid")!;
     choices.forEach((c, idx) => {
       const entry = CODEX[c.itemId] ?? {
@@ -136,11 +157,11 @@ export class HudController {
     });
   }
 
-  private renderEndModal(h: HudSnapshot, onRestart: () => void): void {
+  private renderEndModal(h: HudSnapshot, onRestart: () => void, onEndless: () => void): void {
     const won = h.phase === 3;
     this.overlay.classList.remove("hidden");
     this.modalBody.innerHTML = `
-      <h2 style="color:${won ? "#5eead4" : "#ff2e5b"}">
+      <h2 style="color:${won ? "#5eead4" : "#f4a9b5"}">
         ${won ? "LATTICE SHATTERED // VICTORY" : "SIGNAL LOST // RUN TERMINATED"}
       </h2>
       <div style="font-size:13px; line-height:1.8; color:#f4f2ec;">
@@ -150,9 +171,12 @@ export class HudController {
         PEAK STRAIN: <b>${h.latticeMaxStrain.toFixed(1)}px</b>
       </div>
       <div class="end-actions">
+        ${won ? '<button class="btn" id="btn-endless">ENTER ENDLESS OVERCLOCK</button>' : ""}
         <button class="btn" id="btn-retry">INSTANT RESTART [R]</button>
       </div>
     `;
     document.getElementById("btn-retry")!.onclick = onRestart;
+    const end = document.getElementById("btn-endless");
+    if (end) end.onclick = onEndless;
   }
 }

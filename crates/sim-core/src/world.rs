@@ -8,17 +8,18 @@
 //!   - Anti-snowball XP curve + 3-card LevelUp choices + In-Game Resonance Codex hints
 //!   - Built-in deterministic Bot profiles for headless QA & Devin T4 GPU demos
 //!
-//! See `AGENTS.md` for GPT Work Packages (WP-1..WP-6) to flesh out all enemy/boss AI patterns
-//! and all 5 weapons x 15 modules x 8 resonance evolution behaviors.
+//! Milestone rules and acceptance tests are documented under `docs/tasks/`.
+
+use core::f32::consts::{FRAC_PI_8, TAU};
 
 use crate::bot::{choose_bot_upgrade, compute_bot_input, BotProfile};
-use crate::builds::{ChassisId, Loadout};
+use crate::builds::*;
 use crate::chain::ChainEngine;
+use crate::combat::*;
 use crate::config::{
-    xp_for_level, ARENA_H, ARENA_W, COL_DECAY_CYAN, COL_DECAY_GOLD, COL_SHARD_ARMED, FIXED_DT,
-    MAX_AUDIO_EVENTS, MAX_ENEMIES, MAX_GPU_INSTANCES, MAX_SHARDS, PLAYER_ABSORB_R,
-    PLAYER_GRAZE_R, PLAYER_HITBOX_R, PLAYER_MOVE_SPEED, PLAYER_SNAP_COOLDOWN, PLAYER_SNAP_DIST,
-    PLAYER_SNAP_IFRAMES, RUN_DURATION_TICKS,
+    xp_for_level, ARENA_H, ARENA_W, COL_DECAY_ASH, COL_DECAY_CYAN, COL_DECAY_GOLD, COL_SHARD_ARMED,
+    FIXED_DT, MAX_AUDIO_EVENTS, MAX_ENEMIES, MAX_GPU_INSTANCES, MAX_SHARDS, PLAYER_HITBOX_R,
+    PLAYER_MOVE_SPEED, PLAYER_SNAP_DIST, PLAYER_SNAP_IFRAMES, RUN_DURATION_TICKS,
 };
 use crate::director::WaveDirector;
 use crate::entities::{BulletPool, BulletTeam, EnemyKind, EnemyPool, ParticleRing, ShardPool};
@@ -31,11 +32,37 @@ use crate::render_pack::pack_world_instances;
 use crate::rng::Rng;
 use crate::spatial_hash::SpatialHash;
 
+const ENEMY_MARGIN: f32 = 16.0;
+pub(crate) const ORBITER_CHARGE_TICKS: i32 = 33;
+pub(crate) const CHARGE_WARNING_TICKS: i32 = 36;
+const LANCER_DASH_TICKS: i32 = 27;
+const LANCER_COOLDOWN_TICKS: i32 = 84;
+const LANCER_DASH_SPEED: f32 = 950.0;
+pub(crate) const LANCER_DASH_LENGTH: f32 = LANCER_DASH_SPEED * FIXED_DT * LANCER_DASH_TICKS as f32;
+const SIPHON_RADIUS: f32 = 140.0;
+const SIPHON_CONTACT: f32 = 18.0;
+const SIPHON_CONSUMED: u32 = u32::MAX; // transient marker, compacted after all AI queries
+const MONOLITH_WARNING_START: i32 = 72;
+const MONOLITH_DASH_START: i32 = MONOLITH_WARNING_START + CHARGE_WARNING_TICKS;
+const MONOLITH_DASH_TICKS: i32 = 24;
+const MONOLITH_DASH_END: i32 = MONOLITH_DASH_START + MONOLITH_DASH_TICKS;
+const MONOLITH_DASH_SPEED: f32 = 1050.0;
+pub(crate) const MONOLITH_DASH_LENGTH: f32 =
+    MONOLITH_DASH_SPEED * FIXED_DT * MONOLITH_DASH_TICKS as f32;
+
+pub(crate) fn monolith_warning_ticks(timer: f32) -> Option<i32> {
+    let ticks = (timer / FIXED_DT).round() as i32;
+    (MONOLITH_WARNING_START..MONOLITH_DASH_START)
+        .contains(&ticks)
+        .then_some(ticks - MONOLITH_WARNING_START)
+}
+
 pub struct World {
     pub seed: u64,
     pub tick: u32,
     pub phase: GamePhase,
     pub bot_profile: BotProfile,
+    bot_command: InputFrame,
     pub rng: Rng,
 
     // Player state
@@ -52,6 +79,12 @@ pub struct World {
     pub snap_cooldown: u32,
     pub player_iframes: u32,
     pub weapon_fire_cd: f32,
+    pub(crate) weapon_cooldowns: [f32; 4],
+    pub(crate) orbit_angle: f32,
+    pub(crate) stored_shards: u8,
+    pub(crate) bullet_time: u8,
+    pub(crate) graze_charge: u32,
+    levelup_resume: GamePhase,
     pub graze_counter: u32,
 
     // Juice / feel state
@@ -87,6 +120,7 @@ impl World {
             tick: 0,
             phase: GamePhase::Playing,
             bot_profile: BotProfile::Off,
+            bot_command: InputFrame::default(),
             rng: Rng::from_seed(seed),
             player_x: ARENA_W * 0.5,
             player_y: ARENA_H * 0.5,
@@ -101,6 +135,12 @@ impl World {
             snap_cooldown: 0,
             player_iframes: 0,
             weapon_fire_cd: 0.0,
+            weapon_cooldowns: [0.0; 4],
+            orbit_angle: 0.0,
+            stored_shards: 0,
+            bullet_time: 0,
+            graze_charge: 0,
+            levelup_resume: GamePhase::Playing,
             graze_counter: 0,
             hitstop_ticks: 0,
             camera_trauma: 0.0,
@@ -130,6 +170,7 @@ impl World {
         self.seed = seed;
         self.tick = 0;
         self.phase = GamePhase::Playing;
+        self.bot_command = InputFrame::default();
         self.rng = Rng::from_seed(seed);
         self.loadout = Loadout::new(chassis);
         self.max_hp = if chassis == ChassisId::GlassEdge { 2 } else { 4 };
@@ -145,6 +186,12 @@ impl World {
         self.snap_cooldown = 0;
         self.player_iframes = 0;
         self.weapon_fire_cd = 0.0;
+        self.weapon_cooldowns = [0.0; 4];
+        self.orbit_angle = 0.0;
+        self.stored_shards = 0;
+        self.bullet_time = 0;
+        self.graze_charge = 0;
+        self.levelup_resume = GamePhase::Playing;
         self.graze_counter = 0;
         self.hitstop_ticks = 0;
         self.camera_trauma = 0.0;
@@ -184,12 +231,22 @@ impl World {
         if item_id != 0 {
             self.loadout.apply_upgrade(item_id);
         }
-        self.phase = if self.tick >= RUN_DURATION_TICKS {
-            GamePhase::Endless
-        } else {
-            GamePhase::Playing
-        };
+        self.phase = self.levelup_resume;
         self.sync_hud();
+    }
+
+    /// Headless runners can skip decorative physics without changing combat or RNG draws.
+    pub fn disable_visuals(&mut self) {
+        self.lattice.enabled = false;
+        self.particles.enabled = false;
+    }
+
+    pub fn enter_endless(&mut self) {
+        if self.phase == GamePhase::Victory {
+            self.phase = GamePhase::Endless;
+            self.director.act = 5;
+            self.sync_hud();
+        }
     }
 
     pub fn debug_jump_wave(&mut self, act: u32) {
@@ -250,12 +307,24 @@ impl World {
         }
 
         let input = if self.bot_profile != BotProfile::Off {
-            compute_bot_input(self, self.bot_profile)
+            // Balanced reacts on a coarser cadence than Skilled. A Snap press is one-shot.
+            let cadence = if self.bot_profile == BotProfile::Balanced {
+                21
+            } else {
+                1
+            };
+            if self.tick % cadence == 0 {
+                self.bot_command = compute_bot_input(self, self.bot_profile);
+            }
+            let command = self.bot_command;
+            self.bot_command.flags &= !INPUT_SNAP;
+            command
         } else {
             external_input
         };
 
         self.tick += 1;
+        self.bullet_time = self.bullet_time.saturating_sub(1);
         if self.snap_cooldown > 0 {
             self.snap_cooldown -= 1;
         }
@@ -263,7 +332,13 @@ impl World {
             self.player_iframes -= 1;
         }
 
-        // 1. Rebuild spatial hashes for O(N) neighborhood queries
+        // 1. Spawn scheduled waves before indexing; keep enemy indices stable through AI steering.
+        self.director.step(
+            self.tick,
+            self.phase == GamePhase::Endless,
+            &mut self.enemies,
+            &mut self.rng,
+        );
         self.enemy_hash
             .rebuild(&self.enemies.x, &self.enemies.y, self.enemies.len);
         self.shard_hash
@@ -272,27 +347,34 @@ impl World {
         // 2. Player movement & Phase-Snap Dash
         self.step_player(input);
 
-        // 3. Wave Director spawns enemies & bosses
-        self.director.step(self.tick, &mut self.enemies, &mut self.rng);
+        // 3. Weapons and active resonance effects
+        self.step_weapons();
 
-        // 4. Auto/Manual weapons firing (WP-2 extends all 5 weapons & 8 evolutions!)
-        self.step_weapons(input);
-
-        // 5. Shards physics, Orbit Absorb vs Armed highlight, and 2-Tick Chain Detonation wavefront
+        // 4. Shards physics, Orbit Absorb vs Armed highlight, and 2-Tick Chain Detonation wavefront
         self.step_shards_and_chains();
+        if !self.chain.fired_this_tick.is_empty() {
+            self.shard_hash
+                .rebuild(&self.shards.x, &self.shards.y, self.shards.len);
+        }
 
-        // 6. Bullets movement, enemy hit detection, player graze & hurt checks
+        // 5. Bullets movement, enemy hit detection, player graze & hurt checks
         self.step_bullets();
 
-        // 7. Enemies AI movement, player contact damage, Boss victory detection
+        // 6. Enemies AI movement, player contact damage, Boss victory detection
         self.step_enemies();
+        if self.tick >= RUN_DURATION_TICKS
+            && (self.phase == GamePhase::Playing
+                || (self.phase == GamePhase::LevelUp && self.levelup_resume == GamePhase::Playing))
+        {
+            self.phase = GamePhase::GameOver;
+        }
 
-        // 8. Elastic Warping Lattice & Visual Particles
+        // 7. Elastic Warping Lattice & Visual Particles
         self.lattice.step();
         self.particles.step(FIXED_DT);
         self.decay_postfx();
 
-        // 9. Update HUD snapshot & optionally pack GPU buffers
+        // 8. Update HUD snapshot & optionally pack GPU buffers
         self.sync_hud();
         if pack_render {
             self.lattice.pack_gpu_lines();
@@ -335,12 +417,16 @@ impl World {
             self.player_x = (self.player_x + dir_x * PLAYER_SNAP_DIST).clamp(24.0, ARENA_W - 24.0);
             self.player_y = (self.player_y + dir_y * PLAYER_SNAP_DIST).clamp(24.0, ARENA_H - 24.0);
             self.player_iframes = PLAYER_SNAP_IFRAMES;
-            self.snap_cooldown = PLAYER_SNAP_COOLDOWN;
+            self.snap_cooldown = self.loadout.snap_cooldown_ticks();
 
             // Ignite volatile shards at both midpoint and arrival point!
             let snap_r = self.loadout.snap_radius();
             let mid_x = 0.5 * (prev_x + self.player_x);
             let mid_y = 0.5 * (prev_y + self.player_y);
+            self.release_event_horizon(dir_y.atan2(dir_x));
+            if self.loadout.rank_of(MOD_VORTEX_WAKE) > 0 {
+                self.vortex_wake(mid_x, mid_y);
+            }
             let mut ignited = self.chain.ignite_snap(
                 mid_x,
                 mid_y,
@@ -360,7 +446,7 @@ impl World {
 
             // Cooldown refund on big cluster snap (>=25 shards -> 45% refund!)
             if ignited >= 25 {
-                self.snap_cooldown = (PLAYER_SNAP_COOLDOWN as f32 * 0.55) as u32;
+                self.snap_cooldown = (self.snap_cooldown as f32 * 0.55) as u32;
             }
 
             // Physical wake into the warping lattice + shockwave ring particle
@@ -381,39 +467,11 @@ impl World {
         }
     }
 
-    fn step_weapons(&mut self, _input: InputFrame) {
-        // TODO(gpt)[WP-2]: Expand to all 5 weapons (Orbit Saw, Arc Whip, Pulse Mortar, Flak Scatter)
-        // and all 8 Resonance Evolutions defined in `builds.rs`.
-        self.weapon_fire_cd -= FIXED_DT;
-        if self.weapon_fire_cd > 0.0 || self.enemies.len == 0 {
-            return;
-        }
-        let fire_rate = 3.8 + 0.45 * self.loadout.weapon_ranks[0] as f32;
-        self.weapon_fire_cd = 1.0 / fire_rate;
-
-        let dmg = 16.0 * self.loadout.damage_multiplier(self.level) * 0.65;
-        let speed = 780.0;
-        let ang = self.player_aim_angle;
-        let pierce = 1 + self.loadout.rank_of(crate::builds::MOD_PIERCE_LENS);
-        self.bullets.spawn(
-            BulletTeam::Player,
-            0,
-            self.player_x + ang.cos() * 14.0,
-            self.player_y + ang.sin() * 14.0,
-            ang.cos() * speed,
-            ang.sin() * speed,
-            dmg,
-            5.0,
-            75,
-            pierce,
-        );
-        self.push_audio(AudioEventKind::WeaponFire, 0.0, 0.35);
-    }
-
     fn step_shards_and_chains(&mut self) {
         let snap_r = self.loadout.snap_radius();
         let snap_r2 = snap_r * snap_r;
-        let absorb_r2 = PLAYER_ABSORB_R * PLAYER_ABSORB_R;
+        let absorb_r2 = self.loadout.absorb_radius().powi(2);
+        let tether_r = self.loadout.tether_radius();
         let mut armed_count = 0u32;
 
         // Update shard drift, TTL, Orbit Absorb, and visual armed flag
@@ -446,7 +504,10 @@ impl World {
                     let xp_val = self.shards.xp_value[i];
                     self.shards.swap_remove(i);
                     self.grant_xp(xp_val);
-                    self.multiplier = (self.multiplier + 0.05).min(99.0);
+                    self.add_overclock(0.05);
+                    if self.loadout.has_evolution(EVO_EVENT_HORIZON) {
+                        self.stored_shards = self.stored_shards.saturating_add(1).min(24);
+                    }
                     self.score = self.score.saturating_add((10.0 * self.multiplier) as u32);
                     self.push_audio(AudioEventKind::ShardAbsorb, self.multiplier, 0.3);
                     continue;
@@ -457,6 +518,12 @@ impl World {
                 }
             }
 
+            if tether_r > 0.0 && d2 < tether_r * tether_r {
+                let d = d2.sqrt().max(1.0);
+                let pull = 24.0 * (1.0 / d - 1.0 / tether_r);
+                self.shards.vx[i] += dx * pull;
+                self.shards.vy[i] += dy * pull;
+            }
             if self.snap_cooldown == 0 && d2 <= snap_r2 {
                 self.shards.state[i] = 1;
                 armed_count += 1;
@@ -476,21 +543,25 @@ impl World {
 
         if !self.chain.fired_this_tick.is_empty() {
             let fired_len = self.chain.fired_this_tick.len();
-            let base_chain_dmg =
-                42.0 * self.loadout.damage_multiplier(self.level) * (1.0 + 0.03 * self.multiplier);
+            let base_chain_dmg = self.loadout.chain_damage(self.level, self.multiplier);
             let blast_r = hop_r * 1.05;
             let blast_r2 = blast_r * blast_r;
 
             // Process each detonated shard (capped strictly at 64/tick!)
             for ev_idx in 0..fired_len {
                 let ev = self.chain.fired_this_tick[ev_idx];
+                // A long wave preserves its reach and rewards, but the distant tail loses impact.
+                let chain_damage = base_chain_dmg / (1.0 + 0.14 * ev.hop as f32);
                 // Chain detonated shards still award 125% Hyper-XP + score!
                 self.grant_xp(ev.xp_value * 1.25);
-                self.multiplier = (self.multiplier + 0.14).min(99.0);
+                self.add_overclock(0.14);
                 self.score = self
                     .score
                     .saturating_add((25.0 * self.multiplier * (1.0 + ev.hop as f32 * 0.15)) as u32);
 
+                if fired_len >= 10 && ev_idx == 0 && self.loadout.rank_of(MOD_IMPLOSION_CORE) > 0 {
+                    self.pull_enemies(ev.x, ev.y, 180.0, 170.0);
+                }
                 // AoE damage to enemies (3x multiplier against Boss fracture shields!)
                 let mut boss_broke = false;
                 let enemies = &mut self.enemies;
@@ -500,25 +571,17 @@ impl World {
                             let dx = enemies.x[eidx] - ev.x;
                             let dy = enemies.y[eidx] - ev.y;
                             if dx * dx + dy * dy <= blast_r2 {
-                                enemies.hit_flash[eidx] = 3;
-                                if enemies.shield[eidx] > 0.0 {
-                                    enemies.shield[eidx] =
-                                        (enemies.shield[eidx] - base_chain_dmg * 3.0).max(0.0);
-                                    if enemies.shield[eidx] == 0.0 {
-                                        boss_broke = true;
-                                    }
-                                } else {
-                                    enemies.hp[eidx] -= base_chain_dmg;
-                                }
+                                boss_broke |= Self::hit_enemy(enemies, eidx, chain_damage, true);
                             }
                         }
                     });
                 if boss_broke {
-                    self.push_audio(AudioEventKind::BossBreak, 1.0, 1.0);
-                    self.hitstop_ticks = self.hitstop_ticks.max(3);
-                    self.camera_trauma = 1.0;
+                    self.on_boss_shield_break();
                 }
 
+                if self.loadout.has_evolution(EVO_TESLA_LATTICE) {
+                    self.tesla_lattice(ev.x, ev.y, chain_damage * 0.38);
+                }
                 // Bullet-cancel enemy projectiles inside detonation wavefront!
                 let mut bi = 0;
                 while bi < self.bullets.len {
@@ -557,6 +620,13 @@ impl World {
                 }
             }
 
+            if self.loadout.has_evolution(EVO_BULLET_TIME_RIPPLE)
+                && self.chain.current_chain_total >= 30
+                && self.chain.current_chain_total - (fired_len as u32) < 30
+            {
+                self.bullet_time = 42;
+            }
+
             // Trigger pentatonic harmonic chain hop sound & budgeted juice (hitstop + trauma)
             self.push_audio(
                 AudioEventKind::ChainHop,
@@ -564,7 +634,9 @@ impl World {
                 (fired_len as f32 / 24.0).clamp(0.3, 1.0),
             );
             self.camera_trauma = (self.camera_trauma + 0.14).min(0.85);
-            if self.chain.current_chain_total >= 40 && self.chain.current_chain_total % 40 < fired_len as u32 {
+            if self.chain.current_chain_total >= 40
+                && self.chain.current_chain_total - (fired_len as u32) < 40
+            {
                 // High-chain reward: heal 1 shield pip (Kill Knight Wrath Blast inspiration!)
                 if self.hp < self.max_hp {
                     self.hp += 1;
@@ -577,63 +649,156 @@ impl World {
 
     fn step_bullets(&mut self) {
         let mut i = 0;
+        let chrono = if self.chain.current_chain_total > 0 {
+            self.loadout.rank_of(MOD_CHRONO_FRACTURE)
+        } else {
+            0
+        };
+        let ricochet = self.loadout.has_evolution(EVO_RICOCHET_STORM);
         while i < self.bullets.len {
+            let kind = self.bullets.kind[i];
             if self.bullets.ttl[i] == 0 {
-                self.bullets.swap_remove(i);
+                if matches!(kind, MORTAR | SINGULARITY) && !self.mortar_impact(i) {
+                    i += 1;
+                } else {
+                    self.bullets.swap_remove(i);
+                }
                 continue;
             }
             self.bullets.ttl[i] -= 1;
-            self.bullets.x[i] += self.bullets.vx[i] * FIXED_DT;
-            self.bullets.y[i] += self.bullets.vy[i] * FIXED_DT;
-            let bx = self.bullets.x[i];
-            let by = self.bullets.y[i];
-            if bx < -20.0 || bx > ARENA_W + 20.0 || by < -20.0 || by > ARENA_H + 20.0 {
+            if kind == SINGULARITY {
+                if self.bullets.ttl[i] == 0 {
+                    self.mortar_impact(i);
+                    self.bullets.swap_remove(i);
+                    continue;
+                }
+                if self.bullets.ttl[i] % 6 == 0 {
+                    self.pull_enemies(self.bullets.x[i], self.bullets.y[i], 185.0, 240.0);
+                }
+                i += 1;
+                continue;
+            }
+            let friendly = self.bullets.team[i] == 0;
+            let slow = if friendly {
+                1.0
+            } else if self.bullet_time > 0 {
+                0.35
+            } else if chrono > 0
+                && (self.bullets.x[i] - self.player_x).powi(2)
+                    + (self.bullets.y[i] - self.player_y).powi(2)
+                    <= 67600.0
+            {
+                (1.0 - 0.15 * chrono as f32).max(0.35)
+            } else {
+                1.0
+            };
+            self.bullets.x[i] += self.bullets.vx[i] * FIXED_DT * slow;
+            self.bullets.y[i] += self.bullets.vy[i] * FIXED_DT * slow;
+            let mut bx = self.bullets.x[i];
+            let mut by = self.bullets.y[i];
+            let wall_x = !(0.0..=ARENA_W).contains(&bx);
+            let wall_y = !(0.0..=ARENA_H).contains(&by);
+            if friendly && (wall_x || wall_y) && self.bullets.rebounds[i] > 0 {
+                self.bullets.rebounds[i] -= 1;
+                let boost = if kind == FLAK && ricochet { 1.4 } else { 1.0 };
+                self.bullets.vx[i] *= if wall_x { -boost } else { boost };
+                self.bullets.vy[i] *= if wall_y { -boost } else { boost };
+                bx = bx.clamp(0.0, ARENA_W);
+                by = by.clamp(0.0, ARENA_H);
+                self.bullets.x[i] = bx;
+                self.bullets.y[i] = by;
+            } else if bx < -20.0 || bx > ARENA_W + 20.0 || by < -20.0 || by > ARENA_H + 20.0 {
+                if kind == MORTAR {
+                    self.bullets.x[i] = bx.clamp(0.0, ARENA_W);
+                    self.bullets.y[i] = by.clamp(0.0, ARENA_H);
+                    if !self.mortar_impact(i) {
+                        i += 1;
+                        continue;
+                    }
+                }
                 self.bullets.swap_remove(i);
                 continue;
             }
 
-            if self.bullets.team[i] == 0 {
-                // Player projectile vs enemies via spatial hash
-                let dmg = self.bullets.dmg[i];
-                let br = self.bullets.radius[i];
-                let mut hit_idx: Option<usize> = None;
+            let br = self.bullets.radius[i];
+            if friendly {
+                if kind == FLAK && ricochet {
+                    if let Some(j) = (0..self.bullets.len).find(|&j| {
+                        self.bullets.team[j] == 1
+                            && self.bullets.ttl[j] > 0
+                            && (self.bullets.x[j] - bx).powi(2) + (self.bullets.y[j] - by).powi(2)
+                                <= (br + self.bullets.radius[j]).powi(2)
+                    }) {
+                        self.bullets.ttl[j] = 0;
+                        self.bullets.swap_remove(i);
+                        continue;
+                    }
+                }
+                let mut hit_idx = None;
                 self.enemy_hash
-                    .query_rect_for_radius(bx, by, br + 48.0, |eidx| {
-                        if hit_idx.is_none() && eidx < self.enemies.len {
-                            let dx = self.enemies.x[eidx] - bx;
-                            let dy = self.enemies.y[eidx] - by;
-                            let rr = br + self.enemies.radius[eidx];
-                            if dx * dx + dy * dy <= rr * rr {
-                                hit_idx = Some(eidx);
+                    .query_rect_for_radius(bx, by, br + 46.0, |j| {
+                        if hit_idx.is_none() && self.enemies.hp[j] > 0.0 {
+                            let dx = self.enemies.x[j] - bx;
+                            let dy = self.enemies.y[j] - by;
+                            let r = br + self.enemies.radius[j];
+                            if dx * dx + dy * dy <= r * r {
+                                hit_idx = Some(j);
                             }
                         }
                     });
-                if let Some(eidx) = hit_idx {
-                    self.apply_enemy_damage(eidx, dmg, false);
+                if kind == MORTAR {
+                    if (hit_idx.is_some() || self.refract(i)) && self.mortar_impact(i) {
+                        self.bullets.swap_remove(i);
+                        continue;
+                    }
+                } else if let Some(j) = hit_idx {
+                    self.combat_hit(j, self.bullets.dmg[i], false);
+                    if kind == FLAK && !matches!(self.enemies.kind[j], 3 | 5 | 6) {
+                        self.enemies.kx[j] += self.bullets.vx[i] * 0.25;
+                        self.enemies.ky[j] += self.bullets.vy[i] * 0.25;
+                    }
                     if self.bullets.pierce[i] <= 1 {
                         self.bullets.swap_remove(i);
                         continue;
-                    } else {
-                        self.bullets.pierce[i] -= 1;
                     }
+                    self.bullets.pierce[i] -= 1;
+                } else if self.refract(i) {
+                    self.bullets.swap_remove(i);
+                    continue;
                 }
             } else {
-                // Enemy projectile vs Player Graze Ring & Forgiving Inner Core
                 let dx = self.player_x - bx;
                 let dy = self.player_y - by;
                 let d2 = dx * dx + dy * dy;
-                let hit_r = PLAYER_HITBOX_R + self.bullets.radius[i];
+                if self.event_horizon_blocks(bx, by, br, d2) {
+                    self.bullets.swap_remove(i);
+                    continue;
+                }
+                let hit_r = PLAYER_HITBOX_R + br;
                 if d2 <= hit_r * hit_r {
                     self.bullets.swap_remove(i);
                     self.damage_player();
                     continue;
                 }
-                let graze_r = PLAYER_GRAZE_R + self.bullets.radius[i];
+                let graze_r = self.loadout.graze_radius() + br;
                 if self.bullets.grazed[i] == 0 && d2 <= graze_r * graze_r {
                     self.bullets.grazed[i] = 1;
                     self.graze_counter += 1;
-                    self.snap_cooldown = self.snap_cooldown.saturating_sub(9); // -0.15s CD!
-                    self.multiplier = (self.multiplier + 0.2).min(99.0);
+                    self.snap_cooldown = self.snap_cooldown.saturating_sub(9);
+                    self.add_overclock(0.2);
+                    let mirror = self.loadout.rank_of(MOD_MIRROR_AEGIS);
+                    if mirror > 0 || self.loadout.has_evolution(EVO_AEGIS_NOVA) {
+                        self.graze_charge += 1;
+                        let goal = if self.loadout.has_evolution(EVO_AEGIS_NOVA) {
+                            20
+                        } else {
+                            30 - 3 * mirror as u32
+                        };
+                        if self.graze_charge >= goal {
+                            self.graze_charge = 0;
+                            self.hp = (self.hp + 1).min(self.max_hp);
+                        }
+                    }
                     self.push_audio(AudioEventKind::PlayerGraze, self.graze_counter as f32, 0.5);
                 }
             }
@@ -642,98 +807,450 @@ impl World {
     }
 
     fn step_enemies(&mut self) {
-        // TODO(gpt)[WP-1]: Implement distinct AI states for HexOrbiter (kiting + 6-way rings),
-        // BeamLancer (600ms telegraph beam + 950px/s dash), ShardSiphon (shard stealing & growth),
-        // MidBossHexWeaver (3-anchor laser grid), and FinalBossMonolith (3-phase patterns).
+        // Steering reads a stable enemy hash; movement and swap-removal happen after all queries.
+        let count = self.enemies.len;
+        let mut stolen_shards = false;
+
+        for i in 0..count {
+            if self.enemies.hp[i] <= 0.0 {
+                continue;
+            }
+            self.enemies.hit_flash[i] = self.enemies.hit_flash[i].saturating_sub(1);
+            let dx = self.player_x - self.enemies.x[i];
+            let dy = self.player_y - self.enemies.y[i];
+            let dist = (dx * dx + dy * dy).sqrt();
+            let inv_dist = 1.0 / dist.max(1.0);
+            let toward = (dx * inv_dist, dy * inv_dist);
+
+            let (vx, vy) = match EnemyKind::from_u8(self.enemies.kind[i]) {
+                EnemyKind::SwarmDrifter => self.drifter_velocity(i, toward),
+                EnemyKind::HexOrbiter => self.step_orbiter(i, dist, dy.atan2(dx)),
+                EnemyKind::PrismSplitter => (toward.0 * 78.0, toward.1 * 78.0),
+                EnemyKind::BeamLancer => self.step_lancer(i, dist, toward),
+                EnemyKind::ShardSiphon => self.step_siphon(i, toward, &mut stolen_shards),
+                EnemyKind::MidBossHexWeaver => self.step_hex_weaver(i, toward),
+                EnemyKind::FinalBossMonolith => self.step_monolith(i, toward),
+            };
+            self.enemies.vx[i] = vx;
+            self.enemies.vy[i] = vy;
+            if vx != 0.0 || vy != 0.0 {
+                self.enemies.rot[i] = vy.atan2(vx);
+            }
+        }
+
+        if stolen_shards {
+            let mut i = 0;
+            while i < self.shards.len {
+                if self.shards.ttl[i] == SIPHON_CONSUMED {
+                    self.shards.swap_remove(i);
+                } else {
+                    i += 1;
+                }
+            }
+        }
+
+        for i in 0..count {
+            if self.enemies.hp[i] <= 0.0 {
+                continue;
+            }
+            let vx = self.enemies.vx[i] + self.enemies.kx[i];
+            let vy = self.enemies.vy[i] + self.enemies.ky[i];
+            self.enemies.kx[i] *= 0.82;
+            self.enemies.ky[i] *= 0.82;
+            let x = self.enemies.x[i] + vx * FIXED_DT;
+            let y = self.enemies.y[i] + vy * FIXED_DT;
+            self.enemies.x[i] = x.clamp(ENEMY_MARGIN, ARENA_W - ENEMY_MARGIN);
+            self.enemies.y[i] = y.clamp(ENEMY_MARGIN, ARENA_H - ENEMY_MARGIN);
+            let hit_wall = (vx < 0.0 && x <= ENEMY_MARGIN)
+                || (vx > 0.0 && x >= ARENA_W - ENEMY_MARGIN)
+                || (vy < 0.0 && y <= ENEMY_MARGIN)
+                || (vy > 0.0 && y >= ARENA_H - ENEMY_MARGIN);
+            if hit_wall {
+                let kind = EnemyKind::from_u8(self.enemies.kind[i]);
+                if kind == EnemyKind::BeamLancer && self.enemies.ai_state[i] == 2 {
+                    self.end_lancer_dash(i);
+                } else if kind == EnemyKind::FinalBossMonolith
+                    && self.enemies.ai_state[i] == 3
+                    && self.enemies.state_timer[i] >= MONOLITH_DASH_START as f32 * FIXED_DT
+                {
+                    self.set_enemy_timer(i, 0);
+                }
+            }
+
+            let dx = self.player_x - self.enemies.x[i];
+            let dy = self.player_y - self.enemies.y[i];
+            let hit_r = PLAYER_HITBOX_R + self.enemies.radius[i] * 0.85;
+            if dx * dx + dy * dy <= hit_r * hit_r {
+                self.damage_player();
+            }
+        }
+
         let mut i = 0;
         while i < self.enemies.len {
             if self.enemies.hp[i] <= 0.0 {
                 self.kill_enemy(i);
-                continue;
+            } else {
+                i += 1;
             }
-            if self.enemies.hit_flash[i] > 0 {
-                self.enemies.hit_flash[i] -= 1;
-            }
-
-            let kind = EnemyKind::from_u8(self.enemies.kind[i]);
-            let dx = self.player_x - self.enemies.x[i];
-            let dy = self.player_y - self.enemies.y[i];
-            let dist = (dx * dx + dy * dy).sqrt().max(1.0);
-            let speed = match kind {
-                EnemyKind::SwarmDrifter => 135.0,
-                EnemyKind::HexOrbiter => 95.0,
-                EnemyKind::PrismSplitter => 78.0,
-                EnemyKind::BeamLancer => 115.0,
-                EnemyKind::ShardSiphon => 105.0,
-                EnemyKind::MidBossHexWeaver => 65.0,
-                EnemyKind::FinalBossMonolith => 52.0,
-            };
-
-            self.enemies.vx[i] = (dx / dist) * speed;
-            self.enemies.vy[i] = (dy / dist) * speed;
-            self.enemies.x[i] =
-                (self.enemies.x[i] + self.enemies.vx[i] * FIXED_DT).clamp(16.0, ARENA_W - 16.0);
-            self.enemies.y[i] =
-                (self.enemies.y[i] + self.enemies.vy[i] * FIXED_DT).clamp(16.0, ARENA_H - 16.0);
-            self.enemies.rot[i] = dy.atan2(dx);
-
-            // Minimal firing loop for Orbiter & Bosses in vertical slice
-            self.enemies.state_timer[i] += FIXED_DT;
-            if matches!(
-                kind,
-                EnemyKind::HexOrbiter | EnemyKind::MidBossHexWeaver | EnemyKind::FinalBossMonolith
-            ) && self.enemies.state_timer[i] >= 2.2
-            {
-                self.enemies.state_timer[i] = 0.0;
-                let ring_n = if kind == EnemyKind::FinalBossMonolith { 12 } else { 6 };
-                for k in 0..ring_n {
-                    let a = (k as f32 / ring_n as f32) * core::f32::consts::TAU
-                        + self.tick as f32 * 0.02;
-                    self.bullets.spawn(
-                        BulletTeam::Enemy,
-                        3,
-                        self.enemies.x[i],
-                        self.enemies.y[i],
-                        a.cos() * 195.0,
-                        a.sin() * 195.0,
-                        1.0,
-                        4.5,
-                        240,
-                        1,
-                    );
-                }
-            }
-
-            // Player body contact check
-            let hit_r = PLAYER_HITBOX_R + self.enemies.radius[i] * 0.85;
-            if dist <= hit_r {
-                self.damage_player();
-            }
-
-            i += 1;
         }
     }
 
-    fn apply_enemy_damage(&mut self, idx: usize, raw_dmg: f32, is_chain: bool) {
-        self.enemies.hit_flash[idx] = 3;
-        if self.enemies.shield[idx] > 0.0 {
-            // Final Boss Fracture Shield: 0.4x normal bullets, 3.0x Chain Detonation!
-            let eff = if is_chain { raw_dmg * 3.0 } else { raw_dmg * 0.4 };
-            self.enemies.shield[idx] = (self.enemies.shield[idx] - eff).max(0.0);
-            if self.enemies.shield[idx] == 0.0 {
-                self.push_audio(AudioEventKind::BossBreak, 1.0, 1.0);
-                self.hitstop_ticks = self.hitstop_ticks.max(3);
-                self.camera_trauma = 1.0;
-            }
-        } else {
-            self.enemies.hp[idx] -= raw_dmg;
+    fn drifter_velocity(&self, i: usize, toward: (f32, f32)) -> (f32, f32) {
+        const SEPARATION: f32 = 22.0;
+        let x = self.enemies.x[i];
+        let y = self.enemies.y[i];
+        let (mut sx, mut sy, mut n) = (0.0, 0.0, 0_u32);
+        self.enemy_hash
+            .query_rect_for_radius(x, y, SEPARATION, |j| {
+                if i == j
+                    || self.enemies.kind[j] != EnemyKind::SwarmDrifter as u8
+                    || self.enemies.hp[j] <= 0.0
+                {
+                    return;
+                }
+                let dx = x - self.enemies.x[j];
+                let dy = y - self.enemies.y[j];
+                let d2 = dx * dx + dy * dy;
+                if d2 < SEPARATION * SEPARATION {
+                    if d2 <= 1e-6 {
+                        // Opposite pushes for coincident pairs; no random draw or division by zero.
+                        let sign = if i < j { -1.0 } else { 1.0 };
+                        if (i ^ j) & 1 == 0 {
+                            sx += sign;
+                        } else {
+                            sy += sign;
+                        }
+                    } else {
+                        let d = d2.sqrt();
+                        let weight = 1.0 / d - 1.0 / SEPARATION;
+                        sx += dx * weight;
+                        sy += dy * weight;
+                    }
+                    n += 1;
+                }
+            });
+        let separation_speed = 90.0 / n.max(1) as f32;
+        (
+            toward.0 * 135.0 + sx * separation_speed,
+            toward.1 * 135.0 + sy * separation_speed,
+        )
+    }
+
+    // Keep the existing timer in seconds for rendering, but advance in integral ticks so
+    // float accumulation cannot shorten a warning or add a frame to a dash.
+    fn advance_enemy_timer(&mut self, i: usize) -> i32 {
+        let ticks = (self.enemies.state_timer[i] / FIXED_DT).round() as i32 + 1;
+        self.set_enemy_timer(i, ticks);
+        ticks
+    }
+
+    fn set_enemy_timer(&mut self, i: usize, ticks: i32) {
+        self.enemies.state_timer[i] = ticks as f32 * FIXED_DT;
+    }
+
+    fn step_orbiter(&mut self, i: usize, dist: f32, aim: f32) -> (f32, f32) {
+        let elapsed = self.advance_enemy_timer(i);
+        if self.enemies.ai_state[i] == 0 && elapsed >= 99 {
+            self.enemies.ai_state[i] = 1;
+            self.set_enemy_timer(i, 0);
+        } else if self.enemies.ai_state[i] == 1 && elapsed >= ORBITER_CHARGE_TICKS {
+            self.enemy_ring(i, 6, aim, 145.0);
+            self.enemies.ai_state[i] = 0;
+            self.set_enemy_timer(i, 0);
         }
+
+        let radial = if dist < 260.0 {
+            -95.0
+        } else if dist > 340.0 {
+            95.0
+        } else {
+            0.0
+        };
+        let (sin, cos) = aim.sin_cos();
+        (cos * radial - sin * 85.0, sin * radial + cos * 85.0)
+    }
+
+    fn step_lancer(&mut self, i: usize, dist: f32, toward: (f32, f32)) -> (f32, f32) {
+        let elapsed = self.advance_enemy_timer(i);
+        if self.enemies.ai_state[i] == 1 {
+            if elapsed < CHARGE_WARNING_TICKS {
+                return (0.0, 0.0);
+            }
+            self.enemies.ai_state[i] = 2;
+            self.set_enemy_timer(i, 0);
+        } else if self.enemies.ai_state[i] == 2 && elapsed >= LANCER_DASH_TICKS {
+            self.end_lancer_dash(i);
+        }
+
+        if self.enemies.ai_state[i] == 2 {
+            let angle = self.enemies.aux_angle[i];
+            let (sin, cos) = angle.sin_cos();
+            if elapsed % 2 == 0 {
+                self.particles.emit(
+                    self.enemies.x[i],
+                    self.enemies.y[i],
+                    -cos * 65.0,
+                    -sin * 65.0,
+                    4.5,
+                    0.20,
+                    angle,
+                    COL_DECAY_ASH,
+                    1,
+                );
+            }
+            return (cos * LANCER_DASH_SPEED, sin * LANCER_DASH_SPEED);
+        }
+
+        if self.enemies.state_timer[i] >= 0.0 && dist <= 480.0 {
+            let aim = toward.1.atan2(toward.0);
+            self.enemies.ai_state[i] = 1;
+            self.enemies.aux_angle[i] = aim;
+            self.enemies.rot[i] = aim;
+            self.set_enemy_timer(i, 0);
+            return (0.0, 0.0);
+        }
+        if self.enemies.state_timer[i] > 0.0 {
+            self.set_enemy_timer(i, 0);
+        }
+        (toward.0 * 115.0, toward.1 * 115.0)
+    }
+
+    fn end_lancer_dash(&mut self, i: usize) {
+        self.enemies.ai_state[i] = 0;
+        self.set_enemy_timer(i, -LANCER_COOLDOWN_TICKS);
+    }
+
+    fn step_siphon(&mut self, i: usize, toward: (f32, f32), stolen: &mut bool) -> (f32, f32) {
+        let x = self.enemies.x[i];
+        let y = self.enemies.y[i];
+        let mut nearest = None;
+        let mut eaten = 0u16;
+        let mut vortex_active = false;
+        let mut search_radius = SIPHON_RADIUS;
+        // 2240 px reaches the far corner even from the opposite corner (diagonal ≈2203 px).
+        const MAX_SEARCH_RADIUS: f32 = SIPHON_RADIUS * 16.0;
+        let shards = &mut self.shards;
+
+        // Grow the query only when no eligible shard is nearby. The first non-empty circle
+        // contains the true nearest shard; no need to scan the whole arena in the common case.
+        while shards.len > 0 {
+            let mut best_d2 = search_radius * search_radius;
+            self.shard_hash
+                .query_rect_for_radius(x, y, search_radius, |j| {
+                    if shards.state[j] == 2
+                        || shards.ttl[j] == SIPHON_CONSUMED
+                        || shards.ttl[j] == 0
+                    {
+                        return;
+                    }
+                    let dx = shards.x[j] - x;
+                    let dy = shards.y[j] - y;
+                    let d2 = dx * dx + dy * dy;
+                    if search_radius == SIPHON_RADIUS && d2 <= SIPHON_RADIUS * SIPHON_RADIUS {
+                        vortex_active = true;
+                        if d2 < SIPHON_CONTACT * SIPHON_CONTACT {
+                            // Defer swap_remove so later siphons never query stale bucket indices.
+                            shards.ttl[j] = SIPHON_CONSUMED;
+                            eaten += 1;
+                            self.hud.armed_shard_count = self
+                                .hud
+                                .armed_shard_count
+                                .saturating_sub(u32::from(shards.state[j] == 1));
+                            return;
+                        }
+                        let d = d2.sqrt();
+                        let pull = 1500.0 * FIXED_DT * (1.0 / d - 1.0 / SIPHON_RADIUS);
+                        shards.vx[j] -= dx * pull;
+                        shards.vy[j] -= dy * pull;
+                    }
+                    if d2 < best_d2 {
+                        best_d2 = d2;
+                        nearest = Some((dx, dy, d2));
+                    }
+                });
+            if nearest.is_some() || search_radius >= MAX_SEARCH_RADIUS {
+                break;
+            }
+            search_radius *= 2.0;
+        }
+
+        if vortex_active && (self.tick.wrapping_add(i as u32) % 12 == 0) {
+            self.lattice
+                .apply_implosive_force(x, y, 12.0, SIPHON_RADIUS);
+        }
+        if eaten > 0 {
+            *stolen = true;
+            let old = self.enemies.eaten_shards[i];
+            let total = old.saturating_add(eaten);
+            let max_hp = self.enemies.max_hp[i];
+            self.enemies.eaten_shards[i] = total;
+            self.enemies.hp[i] = (self.enemies.hp[i] + max_hp * 0.04 * eaten as f32).min(max_hp);
+            for ring in old / 10..total / 10 {
+                self.enemy_ring(i, 8, ring as f32 * FRAC_PI_8, 178.0);
+            }
+        }
+        let target_r = (19.0 + self.enemies.eaten_shards[i] as f32 * 0.65).min(32.0);
+        self.enemies.radius[i] += (target_r - self.enemies.radius[i]).max(0.0) * 0.16;
+
+        let dir = if let Some((dx, dy, d2)) = nearest {
+            let d = d2.sqrt().max(1.0);
+            (dx / d, dy / d)
+        } else {
+            toward
+        };
+        (dir.0 * 105.0, dir.1 * 105.0)
+    }
+
+    fn step_hex_weaver(&mut self, i: usize, toward: (f32, f32)) -> (f32, f32) {
+        if self.advance_enemy_timer(i) >= 132 {
+            let angle = self.tick as f32 * 0.023;
+            if self.enemies.ai_state[i] == 0 {
+                self.enemy_ring(i, 8, angle, 140.0);
+                self.enemy_ring(i, 8, angle + FRAC_PI_8, 220.0);
+                self.enemies.ai_state[i] = 1;
+            } else {
+                self.summon_splitters(i, angle, self.enemies.max_hp[i] * 0.03);
+                self.enemies.ai_state[i] = 0;
+            }
+            self.set_enemy_timer(i, 0);
+        }
+        (toward.0 * 65.0, toward.1 * 65.0)
+    }
+
+    fn step_monolith(&mut self, i: usize, toward: (f32, f32)) -> (f32, f32) {
+        let phase = if self.enemies.shield[i] > 0.0 {
+            1
+        } else if self.enemies.hp[i] > self.enemies.max_hp[i] * 0.45 {
+            2
+        } else {
+            3
+        };
+        if self.enemies.ai_state[i] != phase {
+            self.enemies.ai_state[i] = phase;
+            self.set_enemy_timer(i, 0);
+        }
+
+        let elapsed = self.advance_enemy_timer(i);
+        let spin = self.tick as f32 * 0.025;
+        match phase {
+            1 => {
+                if elapsed >= 126 {
+                    self.enemy_ring(i, 12, spin, 175.0);
+                    self.set_enemy_timer(i, 0);
+                }
+                let cruise = self.tick as f32 * FIXED_DT * 0.28;
+                (cruise.cos() * 52.0, cruise.sin() * 35.0)
+            }
+            2 => {
+                if elapsed >= 180 {
+                    self.lattice
+                        .apply_implosive_force(ARENA_W * 0.5, ARENA_H * 0.5, 64.0, 1150.0);
+                    let hp = self.enemies.max_hp[i];
+                    self.summon_guard(
+                        i,
+                        EnemyKind::ShardSiphon,
+                        spin + TAU * 0.25,
+                        hp * 0.035,
+                        19.0,
+                    );
+                    self.summon_splitters(i, spin, hp * 0.017);
+                    self.set_enemy_timer(i, 0);
+                }
+                let dx = ARENA_W * 0.5 - self.enemies.x[i];
+                let dy = ARENA_H * 0.5 - self.enemies.y[i];
+                let dist = dx.hypot(dy).max(52.0);
+                (dx / dist * 38.0, dy / dist * 38.0)
+            }
+            _ => {
+                // Counter-rotating rings build two spiral arms as the volleys spread.
+                if self.tick % 30 == 0 {
+                    self.enemy_ring(i, 6, spin, 185.0);
+                    self.enemy_ring(i, 6, -spin + FRAC_PI_8, 235.0);
+                }
+                if elapsed == MONOLITH_WARNING_START {
+                    let aim = toward.1.atan2(toward.0);
+                    self.enemies.aux_angle[i] = aim;
+                    self.enemies.rot[i] = aim;
+                }
+                if (MONOLITH_WARNING_START..MONOLITH_DASH_START).contains(&elapsed) {
+                    (0.0, 0.0)
+                } else if (MONOLITH_DASH_START..MONOLITH_DASH_END).contains(&elapsed) {
+                    let (sin, cos) = self.enemies.aux_angle[i].sin_cos();
+                    (cos * MONOLITH_DASH_SPEED, sin * MONOLITH_DASH_SPEED)
+                } else {
+                    if elapsed >= MONOLITH_DASH_END {
+                        self.set_enemy_timer(i, 0);
+                    }
+                    (toward.0 * 85.0, toward.1 * 85.0)
+                }
+            }
+        }
+    }
+
+    fn summon_splitters(&mut self, i: usize, angle: f32, hp: f32) {
+        self.summon_guard(i, EnemyKind::PrismSplitter, angle, hp, 17.0);
+        self.summon_guard(i, EnemyKind::PrismSplitter, angle + TAU * 0.5, hp, 17.0);
+    }
+
+    fn summon_guard(&mut self, i: usize, kind: EnemyKind, angle: f32, hp: f32, radius: f32) {
+        let offset = self.enemies.radius[i] + radius + 18.0;
+        self.enemies.spawn(
+            kind,
+            (self.enemies.x[i] + angle.cos() * offset).clamp(ENEMY_MARGIN, ARENA_W - ENEMY_MARGIN),
+            (self.enemies.y[i] + angle.sin() * offset).clamp(ENEMY_MARGIN, ARENA_H - ENEMY_MARGIN),
+            hp,
+            0.0,
+            radius,
+        );
+    }
+
+    fn enemy_ring(&mut self, i: usize, count: u32, angle: f32, speed: f32) {
+        for k in 0..count {
+            let (sin, cos) = (angle + k as f32 * TAU / count as f32).sin_cos();
+            self.bullets.spawn(
+                BulletTeam::Enemy,
+                3,
+                self.enemies.x[i],
+                self.enemies.y[i],
+                cos * speed,
+                sin * speed,
+                1.0,
+                4.5,
+                240,
+                1,
+            );
+        }
+    }
+
+    /// Returns whether this hit broke the fracture shield.
+    pub(crate) fn hit_enemy(
+        enemies: &mut EnemyPool,
+        idx: usize,
+        raw_dmg: f32,
+        is_chain: bool,
+    ) -> bool {
+        enemies.hit_flash[idx] = 3;
+        if enemies.shield[idx] > 0.0 {
+            let scale = if is_chain { 3.0 } else { 0.4 };
+            enemies.shield[idx] = (enemies.shield[idx] - raw_dmg * scale).max(0.0);
+            enemies.shield[idx] == 0.0
+        } else {
+            enemies.hp[idx] -= raw_dmg;
+            false
+        }
+    }
+
+    pub(crate) fn on_boss_shield_break(&mut self) {
+        self.push_audio(AudioEventKind::BossBreak, 1.0, 1.0);
+        self.hitstop_ticks = self.hitstop_ticks.max(3);
+        self.camera_trauma = 1.0;
     }
 
     fn kill_enemy(&mut self, idx: usize) {
         let ex = self.enemies.x[idx];
         let ey = self.enemies.y[idx];
         let kind = EnemyKind::from_u8(self.enemies.kind[idx]);
+        let extra_shard = usize::from(self.enemies.halo_kill[idx]);
         let eaten = self.enemies.eaten_shards[idx];
         self.enemies.swap_remove(idx);
 
@@ -750,10 +1267,12 @@ impl World {
             EnemyKind::FinalBossMonolith => 60,
         };
 
-        for _ in 0..drop_count {
+        for _ in 0..drop_count + extra_shard {
             let a = self.rng.range_f32(0.0, core::f32::consts::TAU);
             let s = self.rng.range_f32(30.0, 130.0);
-            self.shards.spawn(ex, ey, a.cos() * s, a.sin() * s, base_xp);
+            if let Some(j) = self.shards.spawn(ex, ey, a.cos() * s, a.sin() * s, base_xp) {
+                self.shards.ttl[j] += 120 * self.loadout.rank_of(MOD_SIPHON_BANE) as u32;
+            }
         }
 
         // Splitter breaks into 3 fast Drifters!
@@ -774,9 +1293,22 @@ impl World {
         self.lattice.apply_explosive_force(ex, ey, 10.0, 90.0);
         self.push_audio(AudioEventKind::EnemyKill, 0.0, 0.4);
 
-        if kind == EnemyKind::FinalBossMonolith && self.phase == GamePhase::Playing {
+        if kind == EnemyKind::FinalBossMonolith
+            && matches!(self.phase, GamePhase::Playing | GamePhase::LevelUp)
+            && !(self.phase == GamePhase::LevelUp && self.levelup_resume == GamePhase::Endless)
+        {
             self.phase = GamePhase::Victory;
             self.push_audio(AudioEventKind::BossBreak, 2.0, 1.0);
+        } else if kind == EnemyKind::MidBossHexWeaver
+            && !matches!(self.phase, GamePhase::Victory | GamePhase::GameOver)
+        {
+            // Award a full level directly. If a chain already opened a choice this tick,
+            // preserve that choice and bank the reward.
+            if self.phase == GamePhase::LevelUp {
+                self.xp += self.xp_next;
+            } else {
+                self.grant_xp(self.xp_next);
+            }
         }
     }
 
@@ -785,6 +1317,9 @@ impl World {
             return;
         }
         self.hp = self.hp.saturating_sub(1);
+        if self.loadout.has_evolution(EVO_AEGIS_NOVA) {
+            self.aegis_nova();
+        }
         self.player_iframes = 60; // 1.0s recovery i-frames
         self.multiplier = (self.multiplier * 0.5).max(1.0);
         self.hitstop_ticks = 4; // ~66ms hitstop
@@ -805,12 +1340,15 @@ impl World {
             self.level += 1;
             self.xp_next = xp_for_level(self.level);
             self.upgrade_choices = self.loadout.roll_choices(&mut self.rng);
+            if matches!(self.phase, GamePhase::Playing | GamePhase::Endless) {
+                self.levelup_resume = self.phase;
+            }
             self.phase = GamePhase::LevelUp;
             self.push_audio(AudioEventKind::LevelUp, self.level as f32, 1.0);
         }
     }
 
-    fn find_nearest_enemy(&self, x: f32, y: f32, max_r: f32) -> Option<usize> {
+    pub(crate) fn find_nearest_enemy(&self, x: f32, y: f32, max_r: f32) -> Option<usize> {
         let mut best: Option<usize> = None;
         let mut best_d2 = max_r * max_r;
         self.enemy_hash.query_rect_for_radius(x, y, max_r, |i| {
@@ -847,7 +1385,9 @@ impl World {
                 } else {
                     0.0
                 };
-                break;
+                if k == EnemyKind::FinalBossMonolith {
+                    break;
+                }
             }
         }
 
@@ -862,7 +1402,8 @@ impl World {
             xp_next: self.xp_next,
             score: self.score,
             multiplier: self.multiplier,
-            snap_cooldown_frac: self.snap_cooldown as f32 / PLAYER_SNAP_COOLDOWN as f32,
+            snap_cooldown_frac: self.snap_cooldown as f32
+                / self.loadout.snap_cooldown_ticks() as f32,
             active_chain_count: self.chain.current_chain_total,
             max_chain_record: self.chain.max_chain_record,
             armed_shard_count: self.hud.armed_shard_count,
@@ -881,6 +1422,36 @@ impl World {
         };
     }
 
+    pub fn combat_state_is_finite(&self) -> bool {
+        let e = &self.enemies;
+        let s = &self.shards;
+        let b = &self.bullets;
+        [
+            &e.x[..e.len],
+            &e.y[..e.len],
+            &e.vx[..e.len],
+            &e.vy[..e.len],
+            &e.hp[..e.len],
+            &e.shield[..e.len],
+            &e.radius[..e.len],
+            &e.state_timer[..e.len],
+            &e.aux_angle[..e.len],
+            &e.kx[..e.len],
+            &e.ky[..e.len],
+            &s.x[..s.len],
+            &s.y[..s.len],
+            &s.vx[..s.len],
+            &s.vy[..s.len],
+            &b.x[..b.len],
+            &b.y[..b.len],
+            &b.vx[..b.len],
+            &b.vy[..b.len],
+            &b.dmg[..b.len],
+        ]
+        .into_iter()
+        .all(|values| values.iter().all(|v| v.is_finite()))
+    }
+
     /// Deterministic state digest for bit-for-bit replay regression tests.
     pub fn state_checksum(&self) -> u64 {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -897,6 +1468,59 @@ impl World {
         mix(&mut h, self.enemies.len as u64);
         mix(&mut h, self.shards.len as u64);
         mix(&mut h, self.chain.max_chain_record as u64);
+        mix(&mut h, self.phase as u64);
+        mix(&mut h, self.loadout.evolutions_mask as u64);
+        mix(&mut h, self.bullet_time as u64);
+        mix(&mut h, self.stored_shards as u64);
+        mix(&mut h, self.graze_charge as u64);
+        mix(&mut h, self.snap_cooldown as u64);
+        mix(&mut h, self.player_iframes as u64);
+        for v in [
+            self.xp,
+            self.multiplier,
+            self.orbit_angle,
+            self.weapon_fire_cd,
+        ] {
+            mix(&mut h, v.to_bits() as u64);
+        }
+        for rank in self
+            .loadout
+            .weapon_ranks
+            .into_iter()
+            .chain(self.loadout.module_ranks)
+        {
+            mix(&mut h, rank as u64);
+        }
+        for i in 0..self.enemies.len {
+            for value in [
+                self.enemies.x[i],
+                self.enemies.y[i],
+                self.enemies.hp[i],
+                self.enemies.shield[i],
+                self.enemies.radius[i],
+                self.enemies.state_timer[i],
+            ] {
+                mix(&mut h, value.to_bits() as u64);
+            }
+            mix(&mut h, self.enemies.ai_state[i] as u64);
+        }
+        for i in 0..self.bullets.len {
+            for value in [
+                self.bullets.x[i],
+                self.bullets.y[i],
+                self.bullets.vx[i],
+                self.bullets.vy[i],
+            ] {
+                mix(&mut h, value.to_bits() as u64);
+            }
+            mix(&mut h, self.bullets.kind[i] as u64);
+            mix(&mut h, self.bullets.ttl[i] as u64);
+        }
+        for i in 0..self.shards.len {
+            mix(&mut h, self.shards.x[i].to_bits() as u64);
+            mix(&mut h, self.shards.y[i].to_bits() as u64);
+            mix(&mut h, self.shards.chain_fire_tick[i] as u64);
+        }
         h
     }
 }

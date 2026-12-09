@@ -44,11 +44,13 @@ impl WaveDirector {
         }
     }
 
-    pub fn step(&mut self, tick: u32, enemies: &mut EnemyPool, rng: &mut Rng) {
+    pub fn step(&mut self, tick: u32, endless: bool, enemies: &mut EnemyPool, rng: &mut Rng) {
         let sec = tick as f32 * FIXED_DT;
         let m = sec / 60.0;
 
-        self.act = if m < 2.0 {
+        self.act = if endless {
+            5
+        } else if m < 2.0 {
             1
         } else if m < 4.0 {
             2
@@ -60,29 +62,30 @@ impl WaveDirector {
             5 // Endless Overclock
         };
 
-        // Boss Milestones
-        if !self.mid_boss_spawned && sec >= 225.0 {
-            self.mid_boss_spawned = true;
-            enemies.spawn(
-                EnemyKind::MidBossHexWeaver,
-                ARENA_W * 0.5,
-                120.0,
-                3200.0,
-                0.0,
-                34.0,
-            );
+        // Boss milestones run before regular waves and retry if the fixed pool is full.
+        if !self.mid_boss_spawned && tick >= 225 * 60 {
+            self.mid_boss_spawned = enemies
+                .spawn(
+                    EnemyKind::MidBossHexWeaver,
+                    ARENA_W * 0.5,
+                    120.0,
+                    3200.0,
+                    0.0,
+                    34.0,
+                )
+                .is_some();
         }
-        if !self.final_boss_spawned && sec >= 390.0 {
-            self.final_boss_spawned = true;
-            // Final Boss has a 3x-Chain-Vulnerable Fracture Shield!
-            enemies.spawn(
-                EnemyKind::FinalBossMonolith,
-                ARENA_W * 0.5,
-                160.0,
-                14500.0,
-                9000.0,
-                46.0,
-            );
+        if !self.final_boss_spawned && tick >= 390 * 60 {
+            self.final_boss_spawned = enemies
+                .spawn(
+                    EnemyKind::FinalBossMonolith,
+                    ARENA_W * 0.5,
+                    160.0,
+                    85000.0,
+                    75000.0,
+                    46.0,
+                )
+                .is_some();
         }
 
         // Verified piecewise spawn-rate & HP escalation (see verify_design_math.py)
@@ -101,6 +104,11 @@ impl WaveDirector {
             (34.0 + 7.0 * extra, 195.0 * (1.0 + 0.30 * extra))
         };
 
+        let spawn_rate = if endless {
+            spawn_rate * 1.28
+        } else {
+            spawn_rate
+        };
         self.spawn_accum += spawn_rate * FIXED_DT;
         while self.spawn_accum >= 1.0 {
             self.spawn_accum -= 1.0;

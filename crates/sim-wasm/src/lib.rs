@@ -51,6 +51,11 @@ pub extern "C" fn sim_choose_upgrade(slot_idx: u32) {
 }
 
 #[no_mangle]
+pub extern "C" fn sim_enter_endless() {
+    world_mut().enter_endless();
+}
+
+#[no_mangle]
 pub extern "C" fn sim_set_bot_mode(profile: u32) {
     world_mut().bot_profile = BotProfile::from_u32(profile);
 }

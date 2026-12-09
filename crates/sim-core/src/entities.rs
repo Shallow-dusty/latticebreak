@@ -46,6 +46,9 @@ pub struct EnemyPool {
     pub ai_state: Vec<u8>,     // 0=chase, 1=telegraph, 2=dash/attack
     pub hit_flash: Vec<u8>,    // Countdown frames for brief hit highlight
     pub eaten_shards: Vec<u16>,// Shard Siphon stored shards (drops 150% on death!)
+    pub kx: Vec<f32>,
+    pub ky: Vec<f32>,
+    pub halo_kill: Vec<bool>,
 }
 
 impl EnemyPool {
@@ -68,6 +71,9 @@ impl EnemyPool {
             ai_state: vec![0; MAX_ENEMIES],
             hit_flash: vec![0; MAX_ENEMIES],
             eaten_shards: vec![0; MAX_ENEMIES],
+            kx: vec![0.0; MAX_ENEMIES],
+            ky: vec![0.0; MAX_ENEMIES],
+            halo_kill: vec![false; MAX_ENEMIES],
         }
     }
 
@@ -105,6 +111,9 @@ impl EnemyPool {
         self.ai_state[i] = 0;
         self.hit_flash[i] = 0;
         self.eaten_shards[i] = 0;
+        self.kx[i] = 0.0;
+        self.ky[i] = 0.0;
+        self.halo_kill[i] = false;
         Some(i)
     }
 
@@ -128,6 +137,9 @@ impl EnemyPool {
             self.ai_state[idx] = self.ai_state[last];
             self.hit_flash[idx] = self.hit_flash[last];
             self.eaten_shards[idx] = self.eaten_shards[last];
+            self.kx[idx] = self.kx[last];
+            self.ky[idx] = self.ky[last];
+            self.halo_kill[idx] = self.halo_kill[last];
         }
         self.len -= 1;
     }
@@ -230,6 +242,7 @@ pub struct BulletPool {
     pub ttl: Vec<u16>,
     pub team: Vec<u8>,
     pub pierce: Vec<u8>,
+    pub rebounds: Vec<u8>,
     pub grazed: Vec<u8>, // Ensures each enemy bullet grants graze bonus once
     pub kind: Vec<u8>,   // 0=lance, 1=flak, 2=mortar, 3=enemy_orb, 4=chain_shrapnel
 }
@@ -247,6 +260,7 @@ impl BulletPool {
             ttl: vec![0; MAX_BULLETS],
             team: vec![0; MAX_BULLETS],
             pierce: vec![0; MAX_BULLETS],
+            rebounds: vec![0; MAX_BULLETS],
             grazed: vec![0; MAX_BULLETS],
             kind: vec![0; MAX_BULLETS],
         }
@@ -284,6 +298,7 @@ impl BulletPool {
         self.ttl[i] = ttl;
         self.team[i] = team as u8;
         self.pierce[i] = pierce;
+        self.rebounds[i] = 0;
         self.grazed[i] = 0;
         self.kind[i] = kind;
         Some(i)
@@ -302,6 +317,7 @@ impl BulletPool {
             self.ttl[idx] = self.ttl[last];
             self.team[idx] = self.team[last];
             self.pierce[idx] = self.pierce[last];
+            self.rebounds[idx] = self.rebounds[last];
             self.grazed[idx] = self.grazed[last];
             self.kind[idx] = self.kind[last];
         }
@@ -312,6 +328,7 @@ impl BulletPool {
 /// Fixed-capacity ring buffer for visual juice particles & expanding shock rings.
 /// Overwrites oldest slot on overflow — guaranteed O(1) and never blocks simulation.
 pub struct ParticleRing {
+    pub(crate) enabled: bool,
     pub active_count: usize,
     cursor: usize,
     pub x: Vec<f32>,
@@ -331,6 +348,7 @@ impl ParticleRing {
         Self {
             active_count: 0,
             cursor: 0,
+            enabled: true,
             x: vec![0.0; MAX_PARTICLES],
             y: vec![0.0; MAX_PARTICLES],
             vx: vec![0.0; MAX_PARTICLES],
@@ -363,6 +381,9 @@ impl ParticleRing {
         rgba: u32,
         shape_id: u8,
     ) {
+        if !self.enabled {
+            return;
+        }
         let i = self.cursor;
         self.cursor = (self.cursor + 1) % MAX_PARTICLES;
         self.x[i] = x;
@@ -378,6 +399,9 @@ impl ParticleRing {
     }
 
     pub fn step(&mut self, dt: f32) {
+        if !self.enabled {
+            return;
+        }
         let mut alive = 0usize;
         for i in 0..MAX_PARTICLES {
             if self.life[i] > 0.0 {

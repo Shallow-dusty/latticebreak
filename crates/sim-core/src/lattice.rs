@@ -21,6 +21,7 @@ struct AnchorSpring {
 }
 
 pub struct WarpingLattice {
+    pub(crate) enabled: bool,
     rx: Vec<f32>,
     ry: Vec<f32>,
     px: Vec<f32>,
@@ -103,6 +104,7 @@ impl WarpingLattice {
         let py = ry.clone();
 
         let mut grid = Self {
+            enabled: true,
             rx,
             ry,
             px,
@@ -138,6 +140,9 @@ impl WarpingLattice {
 
     /// Outward shockwave ripple (Chain Detonations, bullets, boss breaks).
     pub fn apply_explosive_force(&mut self, fx: f32, fy: f32, force: f32, radius: f32) {
+        if !self.enabled {
+            return;
+        }
         let r2 = radius * radius;
         let min_c = (((fx - radius) / LATTICE_SPACING).floor() as isize)
             .clamp(1, (LATTICE_COLS - 2) as isize) as usize;
@@ -167,6 +172,9 @@ impl WarpingLattice {
 
     /// Inward gravity well (Phase-Snap pull, Siphon vortex, Singularity Collapse).
     pub fn apply_implosive_force(&mut self, fx: f32, fy: f32, force: f32, radius: f32) {
+        if !self.enabled {
+            return;
+        }
         let r2 = radius * radius;
         let min_c = (((fx - radius) / LATTICE_SPACING).floor() as isize)
             .clamp(1, (LATTICE_COLS - 2) as isize) as usize;
@@ -195,6 +203,9 @@ impl WarpingLattice {
     }
 
     pub fn step(&mut self) {
+        if !self.enabled {
+            return;
+        }
         const K_STRUCT: f32 = 0.28;
         const B_STRUCT: f32 = 0.06;
 

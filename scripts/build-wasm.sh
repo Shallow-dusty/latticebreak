@@ -16,7 +16,7 @@ if command -v wasm-opt >/dev/null 2>&1; then
   echo "[2/3] Optimizing with wasm-opt -O3 --enable-simd..."
   wasm-opt -O3 --enable-simd "$TARGET_WASM" -o "$TARGET_WASM"
 else
-  echo "[2/3] wasm-opt not installed — skipping optional Binaryen pass (raw build is already <150KB)."
+  echo "[2/3] wasm-opt not installed — skipping optional Binaryen pass."
 fi
 
 RAW_KB=$(du -k "$TARGET_WASM" | awk '{print $1}')

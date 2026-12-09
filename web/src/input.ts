@@ -24,11 +24,18 @@ export class InputController {
   onToggleTelemetry?: () => void;
   onFirstInteraction?: () => void;
   private interacted = false;
+  enabled = () => true;
+  private aimClient: [number, number] | undefined;
+  private shakeX = 0;
+  private shakeY = 0;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener("keydown", (e) => {
+      if (!this.enabled() || e.defaultPrevented) return;
       this.notifyInteract();
       const code = e.code;
+      if (e.target instanceof HTMLElement && e.target.matches("button, input") &&
+          (code === "Space" || code === "Tab" || code.startsWith("Arrow"))) return;
       this.keys.add(code);
       if (code === "Space" || code === "ShiftLeft" || code === "ShiftRight") {
         this.snapQueued = true;
@@ -48,13 +55,12 @@ export class InputController {
       this.keys.delete(e.code);
     });
 
-    canvas.addEventListener("mousemove", (e) => {
-      const rect = canvas.getBoundingClientRect();
-      this.aimX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * ARENA_W;
-      this.aimY = ((e.clientY - rect.top) / Math.max(1, rect.height)) * ARENA_H;
-    });
+    const track = (e: MouseEvent) => { this.aimClient = [e.clientX, e.clientY]; };
+    canvas.addEventListener("mousemove", track);
 
     canvas.addEventListener("mousedown", (e) => {
+      if (!this.enabled()) return;
+      track(e);
       this.notifyInteract();
       if (e.button === 2) {
         this.snapQueued = true;
@@ -69,6 +75,15 @@ export class InputController {
     });
 
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    window.addEventListener("blur", () => this.clear());
+  }
+
+  setCameraShake(x: number, y: number): void { this.shakeX = x; this.shakeY = y; }
+
+  clear(): void {
+    this.keys.clear();
+    this.snapQueued = false;
+    this.mouseDown = false;
   }
 
   private notifyInteract(): void {
@@ -103,6 +118,13 @@ export class InputController {
       if (gp.buttons[0]?.pressed || gp.buttons[7]?.pressed) flags |= INPUT_SNAP;
     }
 
+    if (this.aimClient && this.manualAim) {
+      const rect = this.canvas.getBoundingClientRect();
+      const project = (position: number, origin: number, extent: number, logical: number, shake: number) =>
+        Math.min(logical, Math.max(0, ((position - origin) / Math.max(1, extent)) * logical - shake));
+      this.aimX = project(this.aimClient[0], rect.left, rect.width, ARENA_W, this.shakeX);
+      this.aimY = project(this.aimClient[1], rect.top, rect.height, ARENA_H, this.shakeY);
+    }
     return { moveX: mx, moveY: my, aimX: this.aimX, aimY: this.aimY, flags };
   }
 }

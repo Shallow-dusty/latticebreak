@@ -1,43 +1,42 @@
 # Current Status
 
-Current source version: **`0.1.0-alpha`** (`VERSION`).
-Last local verification baseline: **2026-12-09** (initial architecture skeleton).
+Current source version: **`0.2.0-demo`** (`VERSION`).
+Last verified milestone baseline: **2026-12-09** (**M1 · Complete 8-Minute Playable Demo**).
 This document owns the current version, verified scope, and open boundaries.
 
 ## Milestone State
 
 | Item | Recorded state |
 | --- | --- |
-| Source version | `0.1.0-alpha` (`VERSION`, `Cargo.toml`, `web/package.json`) |
-| Workspace location | `/Users/shallow/04.AI-Prism/25.Latticebreak` (`main` → `git@github.com:Shallow-dusty/latticebreak.git`, initially Private) |
+| Source version | `0.2.0-demo` (`VERSION`; Cargo/web package manifest versions stay `0.1.0` until `1.0` release) |
+| Workspace location | `/Users/shallow/04.AI-Prism/25.Latticebreak` (`main` → `git@github.com:Shallow-dusty/latticebreak.git`, Private) |
 | Last green gate | `node scripts/check.mjs release` (verified 2026-12-09) |
-| WASM artifact size | `120 KB` raw / **`34.6 KB` gzip** (`wasm32-unknown-unknown +simd128`, no `SharedArrayBuffer`) |
-| itch.io HTML5 ZIP | `dist/latticebreak-itch.zip` — **`48 KB`** total (5 files) |
-| Remote / Release | Private GitHub remote initialized (`Shallow-dusty/latticebreak`); public visibility & itch.io upload await milestone completion |
+| WASM artifact size | `160 KB` raw / **`49.9 KB` gzip** (`wasm32-unknown-unknown +simd128`, no `SharedArrayBuffer`) |
+| itch.io HTML5 ZIP | `dist/latticebreak-itch.zip` — **`67 KB`** total |
+| Remote / Release | Pushed & SSH-signed on private `origin/main`; public visibility & itch.io launch scheduled after M2 polish |
 
-## Verified Baseline
+## Verified Baseline (M1 · 2026-12-09)
 
 | Area | Recorded result | Boundary |
 | --- | --- | --- |
-| Rust core invariants (`sim-core`) | 5/5 tests pass (`protocol_abi_sizes`, `deterministic_replay_bit_exact`, `warping_lattice_extreme_stress_zero_nan`, `spatial_hash_exact_radius_coverage`, `chain_detonation_percolates_and_respects_64_cap`) | Covers skeleton engine contracts; full 6-enemy AI & 8-evolution combat behaviors are pending (`WP-01`, `WP-02`) |
-| Headless QA CLI (`sim-cli`) | `replay-check` deterministic bit-exact PASS; `sweep --runs 10` completes in ~570 ms | Skeleton has starter Prism Lance only, so bots do not yet reach 8:00 Boss clear (`WP-03` balance gate pending) |
-| WebGL2 5-pass pipeline (`web/`) | `tsc --noEmit` + Vite production build clean; headless Chrome live capture (`?bot=skilled&act=3&prestep=320`) verified 0 shader/WebGL/JS errors, warped 64×36 lattice, all SDF shapes, Dual-Kawase Bloom, and HUD | Audio synthesis (`SynthAudio`) compiled cleanly and typechecked, not yet manually auditioned with live speaker playback |
-| Quantitative design math | 60Hz Python simulation verified 2.09 MB static WASM RAM, 418.2 KB/frame peak 10k upload, anti-snowball XP curve, and 3-profile balance corridor | Model-level verification; requires `sim-cli --assert-balance` validation once `WP-01`–`WP-03` land |
+| Rust core & build invariants (`sim-core`) | **14/14 PASS** (`0.12s`): ABI layout, spatial hash, 600ms lancer telegraph, siphon steal/refund, 3-phase Monolith Prism & 3× chain shield break, simultaneous death `GameOver` priority, Endless stability, all 5 weapons, all 8 Resonance Evolutions, full-matrix determinism, and Tier-3 crimson exclusivity | Covers complete M1 combat & build matrix; M2 arena events (Refraction Gates / Anomaly Bounties) pending |
+| Headless Monte Carlo Balance (`sim-cli`) | **PASS** across 60 full 8-min runs (`7.89s`, `0` NaN / `0` panic): `Casual` 25.0% win / 206.7s survive; `Balanced` 45.0% win / Lv.15.2; `Skilled` 95.0% win / Lv.27.4 / avg max chain `1,130.3` | Automated bot simulation; human game-feel & audio audition still recommended before public launch |
+| WebGL2 5-pass pipeline & UI (`web/`) | `tsc --noEmit` + Vite build clean; live headless Chrome captures across Title (`/`), Act III (`?bot=skilled&act=3&prestep=420`), and Act IV Boss (`?bot=skilled&act=4&prestep=180`) verified 0 console/WebGL/Shader errors, notched `Chevron`, crimson dashed telegraphs, 6-segment Boss gold shield ring, and 107–133 FPS / `0.00ms` WASM step | Title UI still uses plain native form inputs and lacks M2 dynamic dark-synth pulse music, player afterimage trails, 4-act palette shifts, and storefront/title art |
 
-Dated evidence record:
+Dated evidence records:
+- [2026-12-09 M1 Complete 8-Minute Playable Demo Acceptance](docs/records/2026-12-09-m1-playable-demo.md)
 - [2026-12-09 Market Research, Quantitative Validation & Skeleton Baseline](docs/records/2026-12-09-market-research-and-skeleton.md)
 
-## Open Boundaries & Pending Work
+## Open Boundaries & Next Milestone (M2)
 
-- **Enemy & Boss AI depth (`WP-01`)**: Distinct state machines for `HexOrbiter`, `BeamLancer` (`>=600ms` telegraph + dash), `ShardSiphon` (shard stealing), `HEX-WEAVER`, and 3-phase `MONOLITH PRISM` are scaffolded in `entities.rs` / `director.rs` / `render_pack.rs` and await detailed implementation in `world.rs`.
-- **Full Build Matrix (`WP-02`)**: All 3 Chassis, 5 Weapons, 15 Modules, and 8 Resonance Evolutions have frozen IDs and upgrade rolling in `builds.rs` + `codexData.ts`; only Rank-1+ `Prism Lance` firing and radius/damage multipliers are wired in the skeleton.
-- **Balance Gate & Bot Upgrade (`WP-03`)**: `sim-cli --assert-balance` (Balanced 40–65% win rate, Skilled >=75%) unlocks after `WP-01` and `WP-02`.
-- **Frontend UI & Storefront Art (`WP-04`, `WP-05`)**: Title screen, Chassis selector, Daily Seed mode, full Resonance Codex modal, aspect-ratio letterbox mouse mapping, and optional CPA storefront key art (`docs/art-brief.md`) remain pending.
-- **Devin T4 GPU Real-Host Verification (`WP-06`)**: Deferred until vertical slice + `WP-01`–`WP-05` are complete and user approves remote fork/repo creation.
+- **Commercial Visual & UX Polish (`M2`)**: Replace native radio controls with bespoke Dark-Prism cards + CPA key art (`web/public/art/`), add player dash afterimages, chain fracture arcs, 4-act atmospheric palette progression, and diegetic onboarding.
+- **In-Arena Dynamic Events (`M2`)**: Add Refraction Gates (Geometry Wars 2 Pacifism-inspired detonator gates) and timed Anomaly Bounty cores to eliminate mid-run arena monotony.
+- **Dynamic Procedural Dark-Synth Audio (`M2`)**: Add layered 124 BPM procedural synth pulse (scaling with Act & Overclock multiplier) + `StereoPannerNode` positional hits + `[M]` mute / volume control.
+- **Devin T4 GPU Verification & Launch (`M2` exit)**: Push `review/m2` snapshot via `scripts/devin-handoff.sh`, verify live itch.io embed on Safari/Chrome/Firefox, and prepare `devin.ai/gaming-credits` video.
 
 ## Where to Go Next
 
-- **Pending work packages:** [ROADMAP.md](ROADMAP.md)
-- **Active task specs for GPT/Sol:** [docs/tasks/WP-01-enemies-and-bosses.md](docs/tasks/WP-01-enemies-and-bosses.md), [docs/tasks/WP-02-weapons-modules-evolutions.md](docs/tasks/WP-02-weapons-modules-evolutions.md)
+- **Pending milestone tasks:** [ROADMAP.md](ROADMAP.md) · [docs/tasks/M2-commercial-polish.md](docs/tasks/M2-commercial-polish.md)
+- **Version history:** [CHANGELOG.md](CHANGELOG.md)
 - **Development & gate commands:** [docs/development.md](docs/development.md)
-- **Multi-Agent workflow:** [docs/workflow.md](docs/workflow.md)
+- **Multi-Agent fast-track workflow:** [docs/workflow.md](docs/workflow.md)

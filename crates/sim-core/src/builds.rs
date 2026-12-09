@@ -99,13 +99,8 @@ impl Loadout {
             module_ranks: [0; 15],
             evolutions_mask: 0,
         };
-        // Every chassis starts with Rank-1 Prism Lance (GPT: diversify starting kits per chassis!)
+        // Chassis express different movement economics; all start with Rank-1 Prism Lance.
         s.weapon_ranks[0] = 1;
-        if chassis == ChassisId::AetherVortex {
-            s.module_ranks[(MOD_GRAVITY_TETHER - 101) as usize] = 1;
-        } else if chassis == ChassisId::GlassEdge {
-            s.module_ranks[(MOD_CHAIN_AMPLIFIER - 101) as usize] = 1;
-        }
         s
     }
 
@@ -150,13 +145,64 @@ impl Loadout {
         let base = crate::config::CHAIN_HOP_RADIUS;
         let mod_bonus = 1.0 + 0.12 * self.rank_of(MOD_CHAIN_AMPLIFIER) as f32
             + 0.08 * self.rank_of(MOD_STATIC_OVERLOAD) as f32;
-        let chassis_bonus = if self.chassis == ChassisId::GlassEdge { 1.20 } else { 1.0 };
+        let chassis_bonus = if self.chassis == ChassisId::GlassEdge {
+            1.35
+        } else {
+            1.0
+        };
         base * mod_bonus * chassis_bonus
     }
 
+    pub fn graze_radius(&self) -> f32 {
+        crate::config::PLAYER_GRAZE_R
+            * if self.chassis == ChassisId::GlassEdge {
+                1.35
+            } else {
+                1.0
+            }
+    }
+
+    pub fn gain_scale(&self) -> f32 {
+        (1.0 + 0.20 * self.rank_of(MOD_OVERCLOCK_DRIVE) as f32)
+            * if self.chassis == ChassisId::GlassEdge {
+                2.0
+            } else {
+                1.0
+            }
+    }
+
+    pub fn snap_cooldown_ticks(&self) -> u32 {
+        (crate::config::PLAYER_SNAP_COOLDOWN as f32
+            * (1.0 - 0.10 * self.rank_of(MOD_SNAP_CAPACITOR) as f32))
+            .round() as u32
+    }
+
+    pub fn absorb_radius(&self) -> f32 {
+        crate::config::PLAYER_ABSORB_R * (1.0 + 0.18 * self.rank_of(MOD_SHARD_PRISM_MAG) as f32)
+    }
+
+    pub fn tether_radius(&self) -> f32 {
+        let rank = self.rank_of(MOD_GRAVITY_TETHER);
+        if rank > 0 {
+            140.0 + 20.0 * rank as f32
+        } else if self.chassis == ChassisId::AetherVortex {
+            160.0
+        } else {
+            0.0
+        }
+    }
+
+    pub fn chain_damage(&self, level: u32, multiplier: f32) -> f32 {
+        42.0 * self.damage_multiplier(level)
+            * (1.0 + 0.03 * multiplier)
+            * (1.0
+                + 0.15 * self.rank_of(MOD_STATIC_OVERLOAD) as f32
+                + 0.10 * self.rank_of(MOD_SIPHON_BANE) as f32)
+    }
+
     pub fn damage_multiplier(&self, level: u32) -> f32 {
-        // Bounded power-law scaling matched to verify_design_math.py!
-        let base_scale = (1.0 + 0.38 * (level.saturating_sub(1) as f32)).powf(1.88);
+        // Rank scaling stays meaningful late without letting one high-level bolt erase a boss.
+        let base_scale = (1.0 + 0.28 * (level.saturating_sub(1) as f32)).powf(1.50);
         let evo_count = self.evolutions_mask.count_ones();
         let evo_mult = 1.35f32.powi(evo_count.min(3) as i32);
         base_scale * evo_mult

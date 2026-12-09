@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
     <title>LATTICEBREAK</title>
     <style>
       :root {
@@ -34,14 +35,15 @@
       #stage {
         position: relative;
         width: 100vw;
-        height: 100vh;
+        height: 100dvh;
         display: flex;
         align-items: center;
         justify-content: center;
       }
       canvas#gl-canvas {
-        width: 100%;
-        height: 100%;
+        width: min(100vw, calc(100dvh * 16 / 9));
+        height: auto;
+        aspect-ratio: 16 / 9;
         display: block;
         cursor: crosshair;
       }
@@ -227,8 +229,43 @@
         font-family: inherit;
         font-size: 12px;
       }
-      .btn:hover {
-        background: #1f2c4d;
+      .btn:hover { background: #1f2c4d; }
+      .modal { max-height: 94dvh; overflow: auto; }
+      .modal p { color: var(--muted); line-height: 1.55; }
+      #title {
+        position: fixed; inset: 0; z-index: 30; display: grid; place-items: center;
+        background: radial-gradient(ellipse at center, #090c18aa, #07080ff5);
+      }
+      #title[style] {
+        background: linear-gradient(#07080f88, #07080fe8), var(--title-art) center / cover;
+      }
+      body.at-title canvas { animation: lattice-breathe 5s ease-in-out infinite alternate; }
+      @keyframes lattice-breathe { from { opacity: .55; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { body.at-title canvas { animation: none; } }
+      #title h1 { font-size: clamp(22px, 5.2vw, 64px); margin: .15em 0; line-height: 1; }
+      #title fieldset { margin: 16px 0; border: 1px solid var(--border); border-radius: 6px; padding: 10px; }
+      #title legend, .eyebrow { color: var(--cyan); letter-spacing: .11em; font-size: .8rem; }
+      #title .chassis { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); }
+      #title .chassis label { padding: 8px; cursor: pointer; border: 1px solid var(--border); border-radius: 4px; }
+      #title .chassis label:has(input:checked) { border-color: var(--gold); background: #272439; }
+      #title small { display: block; color: var(--muted); margin-top: 6px; }
+      #title .choices { display: flex; gap: 16px; flex-wrap: wrap; }
+      #codex { color: var(--ivory); background: #0d111e; border: 1px solid var(--border); }
+      #codex::backdrop { background: #07080fbf; }
+      #recipes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+      #recipes b { color: var(--gold); }
+      #recipes p { margin: 6px 0 0; }
+      #chain-banner {
+        position: fixed; z-index: 11; top: min(23vh, 118px); left: 50%; translate: -50% 0;
+        color: var(--gold); text-shadow: 0 1px 6px #07080f; pointer-events: none;
+        font-size: clamp(12px, 2vw, 24px); letter-spacing: .08em; white-space: nowrap;
+      }
+      @media (max-width: 620px) {
+        #title .chassis, .cards, #recipes { grid-template-columns: 1fr; }
+        #hud { inset: 7px 5px auto; gap: 4px; }
+        .pill { padding: 4px; font-size: 10px; }
+        .center-pill { min-width: 0; }
+        #hud-telemetry { display: none; }
       }
     </style>
   </head>
@@ -261,10 +298,45 @@
         <div id="boss-shield" class="boss-shield hidden"></div>
       </div>
 
+      <div id="chain-banner" class="hidden" aria-hidden="true"></div>
       <div id="overlay" class="hidden">
         <div class="modal" id="modal-body"></div>
       </div>
     </div>
+    <section id="title" class="hidden" aria-labelledby="title-name">
+      <div class="modal">
+        <div class="eyebrow">REFRACTION ARCADE // M1</div>
+        <h1 id="title-name">LATTICEBREAK <span lang="zh">晶格裂变</span></h1>
+        <p>ABSORB FOR XP · PHASE-SNAP TO DETONATE</p>
+        <fieldset>
+          <legend>CHASSIS</legend>
+          <div class="chassis">
+            <label><input type="radio" name="chassis" value="0" checked /> VECTRA-01
+              <small>4 HP · Balanced · Recommended</small><small data-visit="0"></small></label>
+            <label><input type="radio" name="chassis" value="1" /> AETHER-VORTEX
+              <small>4 HP · Trails loose shards</small><small data-visit="1"></small></label>
+            <label><input type="radio" name="chassis" value="2" /> GLASS-EDGE
+              <small>2 HP · Wide snap/graze · Double overclock gain</small><small data-visit="2"></small></label>
+          </div>
+        </fieldset>
+        <fieldset class="choices">
+          <legend>RUN MODE</legend>
+          <label><input type="radio" name="run-mode" value="arcade" checked /> 8:00 Arcade Run</label>
+          <label><input type="radio" name="run-mode" value="daily" /> Daily Seed · <span id="daily-seed"></span></label>
+        </fieldset>
+        <div class="end-actions choices">
+          <button id="launch" class="btn">LAUNCH [ENTER / SPACE]</button>
+          <button id="title-codex" class="btn">RESONANCE CODEX [C]</button>
+        </div>
+        <p>WASD / ARROWS · SPACE TO SNAP · TAB TO TOGGLE MOUSE AIM</p>
+      </div>
+    </section>
+    <dialog id="codex" class="modal" aria-labelledby="codex-title">
+      <h2 id="codex-title">RESONANCE CODEX</h2>
+      <p>Raise both ingredients to Rank 2. The corresponding evolution then appears in your next eligible upgrade choices.</p>
+      <div id="recipes"></div>
+      <form method="dialog"><button class="btn">CLOSE [ESC]</button></form>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

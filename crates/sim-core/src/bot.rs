@@ -1,9 +1,11 @@
 //! Built-in deterministic Auto-Playtest Bot (for `sim-cli` Monte Carlo QA & Devin T4 GPU demos).
 //! Profiles: 0=Off, 1=Casual (passive), 2=Balanced, 3=Skilled (herds & snaps big shard clusters).
 
-use crate::config::{ARENA_H, ARENA_W};
-use crate::protocol::{InputFrame, INPUT_SNAP};
-use crate::world::World;
+use crate::builds::*;
+use crate::config::{ARENA_H, ARENA_W, PLAYER_SNAP_DIST};
+use crate::entities::EnemyKind;
+use crate::protocol::{InputFrame, INPUT_MANUAL_AIM, INPUT_SNAP};
+use crate::world::{monolith_warning_ticks, World, LANCER_DASH_LENGTH, MONOLITH_DASH_LENGTH};
 
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,119 +27,282 @@ impl BotProfile {
     }
 }
 
-/// Computes a deterministic control vector + Snap trigger directly from live `World` state.
-/// TODO(gpt): Enhance Skilled bot with enemy-bullet threat repulsion & Siphon priority targeting.
-pub fn compute_bot_input(world: &World, profile: BotProfile) -> InputFrame {
+// Eight headings (and the desired direction) keep the planner bounded under dense waves.
+const HEADINGS: [(f32, f32); 8] = [
+    (1.0, 0.0),
+    (0.7071, 0.7071),
+    (0.0, 1.0),
+    (-0.7071, 0.7071),
+    (-1.0, 0.0),
+    (-0.7071, -0.7071),
+    (0.0, -1.0),
+    (0.7071, -0.7071),
+];
+
+fn norm(x: f32, y: f32) -> (f32, f32) {
+    let d = (x * x + y * y).sqrt().max(0.0001);
+    (x / d, y / d)
+}
+
+pub fn compute_bot_input(w: &World, profile: BotProfile) -> InputFrame {
     if profile == BotProfile::Off {
         return InputFrame::default();
     }
-
-    let px = world.player_x;
-    let py = world.player_y;
-
-    // 1. Repulsion from nearby enemies + enemy bullets
-    let mut rx = 0.0f32;
-    let mut ry = 0.0f32;
-    let danger_r = match profile {
-        BotProfile::Casual => 110.0,
-        BotProfile::Balanced => 150.0,
-        BotProfile::Skilled => 175.0,
-        BotProfile::Off => 0.0,
-    };
-    let danger_r2 = danger_r * danger_r;
-
-    for i in 0..world.enemies.len {
-        let dx = px - world.enemies.x[i];
-        let dy = py - world.enemies.y[i];
-        let d2 = dx * dx + dy * dy;
-        if d2 > 1.0 && d2 < danger_r2 {
-            let inv = 1.0 / d2;
-            rx += dx * inv * 6000.0;
-            ry += dy * inv * 6000.0;
+    let (px, py) = (w.player_x, w.player_y);
+    let skilled = profile == BotProfile::Skilled;
+    let casual = profile == BotProfile::Casual;
+    let reach = if skilled { 400.0 } else { 310.0 };
+    let mut cells = [(0_u16, 0.0_f32, 0.0_f32); 48];
+    let mut nearby_shards = 0;
+    for i in 0..w.shards.len {
+        if w.shards.state[i] == 2 {
+            continue;
         }
-    }
-
-    for i in 0..world.bullets.len {
-        if world.bullets.team[i] == 1 {
-            let dx = px - world.bullets.x[i];
-            let dy = py - world.bullets.y[i];
-            let d2 = dx * dx + dy * dy;
-            if d2 > 1.0 && d2 < (120.0 * 120.0) {
-                let inv = 1.0 / d2;
-                rx += dx * inv * 9500.0;
-                ry += dy * inv * 9500.0;
+        let (x, y) = (w.shards.x[i], w.shards.y[i]);
+        let d2 = (x - px).powi(2) + (y - py).powi(2);
+        if d2 < reach * reach {
+            let cell = ((y / 180.0) as usize).min(5) * 8 + ((x / 240.0) as usize).min(7);
+            cells[cell].0 += 1;
+            cells[cell].1 += x;
+            cells[cell].2 += y;
+            if d2 < 300.0 * 300.0 {
+                nearby_shards += 1;
             }
         }
     }
 
-    // 2. Mild pull toward arena center + shard cluster centroid
-    let mut ax = (ARENA_W * 0.5 - px) * 0.0025;
-    let mut ay = (ARENA_H * 0.5 - py) * 0.0025;
-    if world.shards.len > 0 {
-        let sample_step = (world.shards.len / 48).max(1);
-        let mut sx = 0.0f32;
-        let mut sy = 0.0f32;
-        let mut cnt = 0.0f32;
-        let mut i = 0;
-        while i < world.shards.len {
-            sx += world.shards.x[i];
-            sy += world.shards.y[i];
-            cnt += 1.0;
-            i += sample_step;
+    let drift = w.tick as f32 * 0.012;
+    let mut desired = norm(
+        960.0 + 520.0 * drift.cos() - px,
+        540.0 + 280.0 * drift.sin() - py,
+    );
+    let mut best_shards = 0.0;
+    for (count, x, y) in cells {
+        if count == 0 {
+            continue;
         }
-        if cnt > 0.0 {
-            let cx = sx / cnt;
-            let cy = sy / cnt;
-            let pull = if profile == BotProfile::Skilled { 0.006 } else { 0.003 };
-            ax += (cx - px) * pull;
-            ay += (cy - py) * pull;
+        let (dx, dy) = (x / count as f32 - px, y / count as f32 - py);
+        let d2 = dx * dx + dy * dy;
+        let value = (count as f32).sqrt() / (64.0 + d2.sqrt());
+        if value > best_shards {
+            best_shards = value;
+            desired = norm(dx, dy);
         }
     }
 
-    // Combine vectors + circular drift to keep kiting fluid
-    let t = world.tick as f32 * 0.018;
-    let mx = rx + ax + t.cos() * 0.35;
-    let my = ry + ay + t.sin() * 0.35;
-    let mlen = (mx * mx + my * my).sqrt();
-    let (move_x, move_y) = if mlen > 1e-4 { (mx / mlen, my / mlen) } else { (1.0, 0.0) };
+    let mut threat = [(0.0_f32, 0.0_f32, 0.0_f32, 0.0_f32, 0.0_f32); 64];
+    let mut count = 0;
+    let mut aim = (px + desired.0 * 200.0, py + desired.1 * 200.0);
+    let mut aim_score = f32::INFINITY;
+    let mut imminent = false;
+    for i in 0..w.enemies.len {
+        let (x, y) = (w.enemies.x[i], w.enemies.y[i]);
+        let dx = x - px;
+        let dy = y - py;
+        let d2 = dx * dx + dy * dy;
+        let kind = EnemyKind::from_u8(w.enemies.kind[i]);
+        let state = w.enemies.ai_state[i];
+        let mut priority = 1.0;
+        if !casual && kind == EnemyKind::ShardSiphon && d2 < 590.0 * 590.0 {
+            priority = 0.33 / (1.0 + 0.05 * w.enemies.eaten_shards[i] as f32);
+        } else if !casual && kind == EnemyKind::FinalBossMonolith {
+            priority = if w.enemies.shield[i] == 0.0 && skilled {
+                0.11
+            } else {
+                0.54
+            };
+        }
+        if d2 * priority < aim_score {
+            aim_score = d2 * priority;
+            aim = (x, y);
+        }
+        let r = w.enemies.radius[i] + if skilled { 30.0 } else { 23.0 };
+        if d2 < (r + 12.0).powi(2) {
+            imminent = true;
+        }
+        if d2 < 210.0 * 210.0 && count < 48 {
+            threat[count] = (x, y, w.enemies.vx[i], w.enemies.vy[i], r);
+            count += 1;
+        }
+        if !casual {
+            let beam = if kind == EnemyKind::BeamLancer && state == 1 {
+                LANCER_DASH_LENGTH
+            } else if kind == EnemyKind::FinalBossMonolith
+                && state == 3
+                && monolith_warning_ticks(w.enemies.state_timer[i]).is_some()
+            {
+                MONOLITH_DASH_LENGTH
+            } else {
+                0.0
+            };
+            if beam > 0.0 {
+                let (s, c) = w.enemies.aux_angle[i].sin_cos();
+                let along = -dx * c - dy * s;
+                let across = dx * s - dy * c;
+                if along > -25.0 && along < beam + 55.0 && across.abs() < 65.0 {
+                    let sign = if across < 0.0 { -1.0 } else { 1.0 };
+                    desired = (-s * sign, c * sign);
+                    // Fill with samples along the ray so the heading scorer avoids stepping back onto it.
+                    for delta in [-75.0, 0.0, 75.0] {
+                        if count < 48 {
+                            let at = (along + delta).clamp(0.0, beam);
+                            threat[count] = (x + c * at, y + s * at, 0.0, 0.0, r + 18.0);
+                            count += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
 
-    // 3. Snap decision threshold differentiates Casual vs Balanced vs Skilled!
-    let snap_threshold = match profile {
-        BotProfile::Casual => 9999, // Almost never snaps (tests passive curve)
-        BotProfile::Balanced => 12,
-        BotProfile::Skilled => 22,
-        BotProfile::Off => 9999,
-    };
-    let mut flags = 0u32;
-    if world.snap_cooldown == 0
-        && (world.hud.armed_shard_count >= snap_threshold || (rx * rx + ry * ry) > 25.0)
-    {
-        flags |= INPUT_SNAP;
+    for i in 0..w.bullets.len {
+        if w.bullets.team[i] != 1 || count == threat.len() {
+            continue;
+        }
+        let (x, y) = (w.bullets.x[i], w.bullets.y[i]);
+        let d2 = (x - px).powi(2) + (y - py).powi(2);
+        let bullet_notice = if skilled || casual {
+            190.0_f32
+        } else {
+            113.0_f32
+        };
+        if d2 < bullet_notice * bullet_notice {
+            if d2 < 30.0 * 30.0 {
+                imminent = true;
+            }
+            threat[count] = (
+                x,
+                y,
+                w.bullets.vx[i],
+                w.bullets.vy[i],
+                w.bullets.radius[i] + if skilled { 23.0 } else { 17.0 },
+            );
+            count += 1;
+        }
+    }
+
+    let mut heading = desired;
+    let mut best = f32::NEG_INFINITY;
+    for (dx, dy) in HEADINGS.into_iter().chain([desired]) {
+        let (ex, ey) = (
+            (px + dx * 104.0).clamp(24.0, ARENA_W - 24.0),
+            (py + dy * 104.0).clamp(24.0, ARENA_H - 24.0),
+        );
+        let wall = ex.min(ARENA_W - ex).min(ey.min(ARENA_H - ey));
+        let mut score = 1.9 * (dx * desired.0 + dy * desired.1) + wall.min(148.0) * 0.016;
+        for &(x, y, vx, vy, r) in &threat[..count] {
+            let (rx, ry) = (px - x, py - y);
+            let (vx, vy) = ((ex - px) * 3.08 - vx, (ey - py) * 3.08 - vy);
+            let closest = (-(rx * vx + ry * vy) / (vx * vx + vy * vy).max(1.0))
+                .clamp(0.045, if skilled { 0.38 } else { 0.29 });
+            let sep2 = (rx + vx * closest).powi(2) + (ry + vy * closest).powi(2);
+            let end2 = (ex - x).powi(2) + (ey - y).powi(2);
+            score -= 3.2 * (r * r / (sep2 + 0.7 * r * r)) + 0.7 * (r * r / (end2 + r * r));
+        }
+        if score > best {
+            best = score;
+            heading = (dx, dy);
+        }
+    }
+
+    let mut flags = INPUT_MANUAL_AIM;
+    if w.snap_cooldown == 0 {
+        let emergency = imminent
+            && if casual {
+                w.hp <= 2 && best < -9.25
+            } else {
+                best < -2.7
+            };
+        if emergency {
+            flags |= INPUT_SNAP;
+        }
+        let min_seeds = if skilled { 6 } else { 16 };
+        if !casual && nearby_shards >= min_seeds && (!skilled || w.tick % 5 == 0 || emergency) {
+            let mut best_snap = 0;
+            let mut snap_dir = heading;
+            let radius2 = w.loadout.snap_radius().powi(2);
+            for (dx, dy) in HEADINGS {
+                let x = (px + PLAYER_SNAP_DIST * dx).clamp(24.0, ARENA_W - 24.0);
+                let y = (py + PLAYER_SNAP_DIST * dy).clamp(24.0, ARENA_H - 24.0);
+                if threat[..count].iter().any(|&(tx, ty, _, _, r)| {
+                    (tx - x).powi(2) + (ty - y).powi(2) < (r + 18.0).powi(2)
+                }) {
+                    continue;
+                }
+                let (hx, hy) = ((px + x) * 0.5, (py + y) * 0.5);
+                let mut seeds = 0;
+                for i in 0..w.shards.len {
+                    if w.shards.state[i] == 2 {
+                        continue;
+                    }
+                    let (sx, sy) = (w.shards.x[i], w.shards.y[i]);
+                    if (sx - x).powi(2) + (sy - y).powi(2) <= radius2
+                        || (sx - hx).powi(2) + (sy - hy).powi(2) <= radius2
+                    {
+                        seeds += 1;
+                    }
+                }
+                if seeds > best_snap {
+                    best_snap = seeds;
+                    snap_dir = (dx, dy);
+                }
+            }
+            if best_snap >= min_seeds
+                && (nearby_shards >= if skilled { 15 } else { 19 } || emergency)
+            {
+                flags |= INPUT_SNAP;
+                heading = snap_dir;
+            }
+        }
     }
 
     InputFrame {
-        move_x,
-        move_y,
-        aim_x: px + move_x * 100.0,
-        aim_y: py + move_y * 100.0,
+        move_x: heading.0,
+        move_y: heading.1,
+        aim_x: aim.0,
+        aim_y: aim.1,
         flags,
     }
 }
 
-/// Deterministic upgrade card picker for headless runs (prioritizes Evolutions & Synergies).
 pub fn choose_bot_upgrade(world: &World, profile: BotProfile) -> u32 {
     if profile == BotProfile::Casual {
-        return 0;
+        // Casual chooses the first direct upgrade rather than building a chain engine.
+        return world
+            .upgrade_choices
+            .iter()
+            .position(|c| c.item_id != 0 && c.kind != 2)
+            .unwrap_or(0) as u32;
     }
-    for (idx, c) in world.upgrade_choices.iter().enumerate() {
-        if c.kind == 2 {
-            return idx as u32; // Always grab Resonance Evolution!
+    let mut best = i32::MIN;
+    let mut slot = 0;
+    for (i, c) in world.upgrade_choices.iter().enumerate() {
+        let base = match c.item_id {
+            0 => -1000,
+            201..=208 => 200,
+            WPN_PRISM_LANCE => 90,
+            WPN_PULSE_MORTAR => 78,
+            WPN_ARC_WHIP => 75,
+            MOD_CHAIN_AMPLIFIER => 70,
+            MOD_STATIC_OVERLOAD => 67,
+            MOD_VELOCITY_COIL => 64,
+            MOD_SIPHON_BANE => {
+                if profile == BotProfile::Skilled {
+                    74
+                } else {
+                    55
+                }
+            }
+            MOD_PIERCE_LENS => 63,
+            WPN_FLAK_SCATTER | WPN_ORBIT_SAW => 60,
+            MOD_REFRACTOR_SPLIT => 35,
+            _ => 44,
+        };
+        let value = base + if c.synergy_partner != 0 { 12 } else { 0 };
+        if value > best {
+            best = value;
+            slot = i as u32;
         }
     }
-    for (idx, c) in world.upgrade_choices.iter().enumerate() {
-        if c.synergy_partner != 0 {
-            return idx as u32; // Build toward active synergy!
-        }
-    }
-    0
+    slot
 }

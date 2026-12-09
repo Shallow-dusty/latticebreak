@@ -125,9 +125,9 @@ float sdOctagon(vec2 p, float r) {
   return length(p) * sign(p.y);
 }
 float sdChevron(vec2 p) {
-  // Forward-pointing dart along +X
-  float outer = max(abs(p.y) + (p.x + 0.15) * 0.55 - 0.58, -p.x - 0.65);
-  float notch = -(abs(p.y) - (p.x + 0.55) * 0.65 - 0.05);
+  // Point at +X, with a V carved out of the rear to expose the two fins.
+  float outer = max((abs(p.y) + (p.x - 0.86) * 0.55) * 0.876, -p.x - 0.72);
+  float notch = (p.x + abs(p.y) * 1.46 + 0.08) * 0.565;
   return max(outer, -notch);
 }
 float sdNeedle(vec2 p) {
@@ -141,6 +141,13 @@ void main() {
   bool hitFlash  = (vFlags & 8u) != 0u;
 
   if (vShape == 8u) {
+    if (!dashed) {
+      // Same elongated mesh as a telegraph, but a thin, faint gold Snap link.
+      float line = 1.0 - smoothstep(0.0, 0.13, abs(vLocal.y));
+      float ends = smoothstep(0.0, 0.15, vLocal.x) * (1.0 - smoothstep(0.85, 1.0, vLocal.x));
+      fragColor = vec4(vColor.rgb, line * ends * vColor.a);
+      return;
+    }
     // TelegraphBeam: >=600ms crimson dashed warning ray
     float dash = step(0.45, fract(vLocal.x * 16.0));
     float edge = 1.0 - smoothstep(0.18, 0.45, abs(vLocal.y));
@@ -179,7 +186,16 @@ void main() {
   float fillMask = 1.0 - smoothstep(-aa, aa, d);
   float halo = exp(-max(d, 0.0) * 6.5) * 0.42 * vGlowAux.x;
   float alpha = clamp(fillMask + halo, 0.0, 1.0) * vColor.a;
-  if (alpha < 0.015) discard;
+  float shield = 0.0;
+  if ((vFlags & 16u) != 0u && vGlowAux.y > 0.0) {
+    float angle = atan(vLocal.y, vLocal.x) / 6.2831853 + 0.5;
+    float sector = fract(angle * 6.0);
+    float coverage = 0.08 + clamp(vGlowAux.y, 0.0, 1.0) * 0.84;
+    float arc = 1.0 - smoothstep(coverage * 0.5 - 0.020, coverage * 0.5 + 0.020, abs(sector - 0.5));
+    float ring = 1.0 - smoothstep(0.027, 0.027 + aa, abs(length(vLocal) - 1.12));
+    shield = arc * ring;
+  }
+  if (max(alpha, shield) < 0.015) discard;
 
   vec3 col = vColor.rgb;
   if (whiteCore) {
@@ -190,7 +206,7 @@ void main() {
     col = mix(col, vec3(1.0), 0.75);
   }
   vec3 hdr = col * (1.0 + vGlowAux.x * 0.55);
-  fragColor = vec4(hdr, alpha);
+  fragColor = vec4(mix(hdr, vec3(1.34, 1.03, 0.54), shield), max(alpha, 0.86 * shield));
 }
 `;
 

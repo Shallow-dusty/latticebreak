@@ -3,6 +3,7 @@
 pub mod bot;
 pub mod builds;
 pub mod chain;
+mod combat;
 pub mod config;
 pub mod director;
 pub mod entities;
@@ -18,8 +19,11 @@ mod tests {
     use core::mem::size_of;
     use crate::bot::BotProfile;
     use crate::builds::ChassisId;
-    use crate::config::{CHAIN_MAX_PER_TICK, LATTICE_MAX_DISP};
-    use crate::protocol::{AudioEvent, GpuInstance, HudSnapshot, InputFrame, UpgradeChoice};
+    use crate::config::{CHAIN_MAX_PER_TICK, COL_THREAT_CRIMSON, LATTICE_MAX_DISP};
+    use crate::entities::{BulletTeam, EnemyKind};
+    use crate::protocol::{
+        AudioEvent, GamePhase, GpuInstance, HudSnapshot, InputFrame, ShapeId, UpgradeChoice,
+    };
     use crate::rng::Rng;
     use crate::spatial_hash::SpatialHash;
     use crate::world::World;
@@ -119,5 +123,631 @@ mod tests {
             total_detonated += world.chain.fired_this_tick.len();
         }
         assert!(total_detonated >= 400, "Dense cluster should cascade widely, got {total_detonated}");
+    }
+
+    fn combat_test_world() -> World {
+        let mut world = World::new(42, ChassisId::Vectra01);
+        world.weapon_fire_cd = f32::INFINITY;
+        world.player_iframes = 1000;
+        world
+    }
+
+    fn shoot_enemy(world: &mut World, i: usize, damage: f32) {
+        world
+            .bullets
+            .spawn(
+                BulletTeam::Player,
+                0,
+                world.enemies.x[i],
+                world.enemies.y[i],
+                0.0,
+                0.0,
+                damage,
+                5.0,
+                1,
+                1,
+            )
+            .unwrap();
+    }
+
+    fn queue_shard(world: &mut World, x: f32, y: f32, xp: f32, fire_tick: u32) {
+        let i = world.shards.spawn(x, y, 0.0, 0.0, xp).unwrap();
+        world.shards.state[i] = 2;
+        world.shards.chain_fire_tick[i] = fire_tick;
+    }
+
+    #[test]
+    fn beam_lancer_telegraph_at_least_600ms() {
+        let mut world = combat_test_world();
+        let (x, y) = (600.0, world.player_y);
+        let i = world
+            .enemies
+            .spawn(EnemyKind::BeamLancer, x, y, 100.0, 0.0, 13.0)
+            .unwrap();
+        world.step(InputFrame::default(), true);
+        assert_eq!(world.enemies.ai_state[i], 1);
+        assert!(world.gpu_instances[..world.gpu_instance_len]
+            .iter()
+            .any(|inst| {
+                inst.shape_flags & 0xff == ShapeId::TelegraphBeam as u32
+                    && inst.shape_flags >> 16 == 3
+                    && inst.rgba_packed == COL_THREAT_CRIMSON
+            }));
+        let locked = world.enemies.aux_angle[i].to_bits();
+        world.player_y += 250.0; // Moving off the ray must not reset or redirect the charge.
+
+        let mut warning_ticks = 0;
+        while world.enemies.ai_state[i] == 1 && warning_ticks < 60 {
+            assert_eq!((world.enemies.x[i], world.enemies.y[i]), (x, y));
+            assert_eq!(world.enemies.aux_angle[i].to_bits(), locked);
+            warning_ticks += 1;
+            world.step(InputFrame::default(), false);
+        }
+        assert!(warning_ticks >= 36, "only {warning_ticks} warning ticks");
+        assert_eq!(world.enemies.ai_state[i], 2);
+        assert_eq!(world.enemies.vx[i], 950.0);
+        assert_eq!(world.enemies.vy[i], 0.0);
+
+        let mut dash_ticks = 0;
+        let mut dash_end_x = x;
+        while world.enemies.ai_state[i] == 2 && dash_ticks < 40 {
+            dash_ticks += 1;
+            assert_eq!(world.enemies.vx[i], 950.0);
+            assert_eq!(world.enemies.y[i], y);
+            dash_end_x = world.enemies.x[i];
+            world.step(InputFrame::default(), false);
+        }
+        assert_eq!(dash_ticks, 27);
+        assert!((dash_end_x - x - 427.5).abs() < 0.01);
+        assert!(world.particles.active_count > 0);
+        for _ in 0..84 {
+            assert_eq!(world.enemies.ai_state[i], 0);
+            world.step(InputFrame::default(), false);
+        }
+        assert_eq!(
+            world.enemies.ai_state[i], 1,
+            "must rearm after the 1.4s cooldown"
+        );
+    }
+
+    #[test]
+    fn shard_siphon_steals_shards_and_refunds_on_death() {
+        for (meal, expected_drops) in [(10, 19), (18, 28)] {
+            let mut world = combat_test_world();
+            let (x, y) = (500.0, 500.0);
+            let i = world
+                .enemies
+                .spawn(EnemyKind::ShardSiphon, x, y, 100.0, 0.0, 19.0)
+                .unwrap();
+            world.enemies.hp[i] = 20.0;
+            // A distant detonation swap-removes the tail shard across hash buckets this tick.
+            queue_shard(&mut world, 1400.0, y, 0.0, 1);
+            queue_shard(&mut world, x, y, 1.0, 1000);
+            world.shards.spawn(x + 70.0, y, 0.0, 0.0, 1.0).unwrap();
+            for _ in 0..meal {
+                world.shards.spawn(x, y + 5.0, 0.0, 0.0, 1.0).unwrap();
+            }
+
+            world.step(InputFrame::default(), false);
+            assert_eq!(world.enemies.eaten_shards[i], meal);
+            assert_eq!(world.enemies.hp[i], 20.0 + 4.0 * meal as f32);
+            assert!(world.enemies.radius[i] > 19.0 && world.enemies.radius[i] < 32.0);
+            assert_eq!(
+                world.shards.len, 2,
+                "queued shard and distant shard must survive"
+            );
+            let pulled = (0..world.shards.len)
+                .find(|&j| world.shards.state[j] != 2)
+                .unwrap();
+            assert!(world.shards.vx[pulled] < 0.0);
+            assert!(world.enemies.vx[i] > 0.0);
+            assert_eq!(world.bullets.len, 8);
+            assert!(world.bullets.team[..8]
+                .iter()
+                .all(|&team| team == BulletTeam::Enemy as u8));
+
+            shoot_enemy(&mut world, i, 200.0);
+            world.step(InputFrame::default(), false);
+            assert_eq!(world.enemies.len, 0);
+            assert_eq!(world.shards.len, 2 + expected_drops); // 4 base + floor(150%), capped at 24.
+        }
+    }
+
+    #[test]
+    fn monolith_prism_three_phases_and_chain_shield_break() {
+        let mut world = combat_test_world();
+        let i = world
+            .enemies
+            .spawn(
+                EnemyKind::FinalBossMonolith,
+                475.0,
+                400.0,
+                1000.0,
+                200.0,
+                46.0,
+            )
+            .unwrap();
+        world.step(InputFrame::default(), false);
+        assert_eq!(world.enemies.ai_state[i], 1);
+        for _ in 1..126 {
+            world.step(InputFrame::default(), false);
+        }
+        assert_eq!(world.bullets.len, 12, "phase 1 rotating ring");
+
+        // Hit the real collision and detonation paths with the same raw damage.
+        let raw =
+            42.0 * world.loadout.damage_multiplier(world.level) * (1.0 + 0.03 * world.multiplier);
+        shoot_enemy(&mut world, i, raw);
+        world.step(InputFrame::default(), false);
+        let before_chain = world.enemies.shield[i];
+        let bullet_loss = 200.0 - before_chain;
+        let (x, y, tick) = (world.enemies.x[i], world.enemies.y[i], world.tick);
+        queue_shard(&mut world, x, y, 0.0, tick + 1);
+        world.step(InputFrame::default(), false);
+        let chain_loss = before_chain - world.enemies.shield[i];
+        assert!((bullet_loss - 0.4 * raw).abs() < 0.001);
+        assert!((chain_loss / bullet_loss - 7.5).abs() < 0.001);
+        assert_eq!(world.enemies.hp[i], 1000.0);
+        assert_eq!(world.enemies.ai_state[i], 1);
+
+        let (x, y, tick) = (world.enemies.x[i], world.enemies.y[i], world.tick);
+        queue_shard(&mut world, x, y, 0.0, tick + 1);
+        world.step(InputFrame::default(), false);
+        assert_eq!(world.enemies.shield[i], 0.0);
+        assert_eq!(world.enemies.ai_state[i], 2);
+        while world.hitstop_ticks > 0 {
+            world.step(InputFrame::default(), false);
+        }
+        for _ in 1..180 {
+            world.step(InputFrame::default(), false);
+        }
+        let count_kind = |kind| {
+            world.enemies.kind[..world.enemies.len]
+                .iter()
+                .filter(|&&k| k == kind as u8)
+                .count()
+        };
+        assert_eq!(count_kind(EnemyKind::ShardSiphon), 1);
+        assert_eq!(count_kind(EnemyKind::PrismSplitter), 2);
+
+        shoot_enemy(&mut world, i, 550.0);
+        world.step(InputFrame::default(), false);
+        assert_eq!(world.enemies.hp[i], 450.0);
+        assert_eq!(world.enemies.ai_state[i], 3);
+        world.bullets.clear();
+        for _ in 0..30 - world.tick % 30 {
+            world.step(InputFrame::default(), false);
+        }
+        assert_eq!(world.bullets.len, 12, "phase 3 spiral volley");
+
+        // Phase 3 also locks a stationary >=600ms warning before its faster dash.
+        for _ in 0..60 {
+            if world.enemies.vx[i] == 0.0 && world.enemies.vy[i] == 0.0 {
+                break;
+            }
+            world.step(InputFrame::default(), true);
+        }
+        assert!(world.gpu_instances[..world.gpu_instance_len]
+            .iter()
+            .any(|inst| {
+                inst.shape_flags & 0xff == ShapeId::TelegraphBeam as u32
+                    && inst.rgba_packed == COL_THREAT_CRIMSON
+            }));
+        let warning_tick = world.tick;
+        let (x, y) = (world.enemies.x[i], world.enemies.y[i]);
+        for _ in 0..36 {
+            assert_eq!((world.enemies.x[i], world.enemies.y[i]), (x, y));
+            world.step(InputFrame::default(), false);
+        }
+        assert_eq!(world.tick - warning_tick, 36);
+        assert!((world.enemies.vx[i].hypot(world.enemies.vy[i]) - 1050.0).abs() < 0.001);
+
+        // A lethal detonation can award an upgrade on the same tick; victory must win.
+        world.enemies.hp[i] = 1.0;
+        world.xp = world.xp_next - 1.0;
+        let (x, y, tick) = (world.enemies.x[i], world.enemies.y[i], world.tick);
+        queue_shard(&mut world, x, y, 2.0, tick + 1);
+        world.step(InputFrame::default(), false);
+        assert_eq!(world.phase, GamePhase::Victory);
+        assert_eq!(world.hud.phase, GamePhase::Victory as u32);
+    }
+
+    #[test]
+    fn simultaneous_monolith_and_player_death_keeps_game_over() {
+        let mut w = combat_test_world();
+        w.player_iframes = 0;
+        w.hp = 1;
+        let i = w
+            .enemies
+            .spawn(EnemyKind::FinalBossMonolith, 400.0, 400.0, 1.0, 0.0, 46.0)
+            .unwrap();
+        shoot_enemy(&mut w, i, 2.0);
+        w.bullets
+            .spawn(
+                BulletTeam::Enemy,
+                3,
+                w.player_x,
+                w.player_y,
+                0.0,
+                0.0,
+                1.0,
+                4.0,
+                5,
+                1,
+            )
+            .unwrap();
+        w.step(InputFrame::default(), false);
+        assert_eq!(w.enemies.len, 0);
+        assert_eq!(w.hp, 0);
+        assert_eq!(w.phase, GamePhase::GameOver);
+        w.enter_endless();
+        assert_eq!(w.phase, GamePhase::GameOver);
+    }
+
+    #[test]
+    fn all_five_weapons_deal_damage() {
+        for weapon in 0..5 {
+            for rank in 1..=5 {
+                let mut w = combat_test_world();
+                w.disable_visuals();
+                w.loadout.weapon_ranks = [0; 5];
+                w.loadout.weapon_ranks[weapon] = rank;
+                w.weapon_fire_cd = 0.0;
+                let x = w.player_x + if weapon == 1 { 68.0 } else { 135.0 };
+                let y = w.player_y;
+                let i = w
+                    .enemies
+                    .spawn(EnemyKind::SwarmDrifter, x, y, 20_000.0, 0.0, 11.0)
+                    .unwrap();
+                for _ in 0..180 {
+                    w.enemies.x[i] = x;
+                    w.enemies.y[i] = y;
+                    w.step(InputFrame::default(), false);
+                }
+                assert!(
+                    w.enemies.hp[i] < 20_000.0,
+                    "weapon {} rank {rank} dealt no damage",
+                    weapon + 1
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn all_eight_evolutions_unlock_and_activate() {
+        use crate::builds::*;
+        use crate::combat::{FLAK, LANCE, MORTAR, SINGULARITY};
+        use crate::protocol::INPUT_SNAP;
+        for recipe in EVOLUTION_RECIPES {
+            let mut w = combat_test_world();
+            w.weapon_cooldowns = [f32::INFINITY; 4];
+            for id in [recipe.item_a, recipe.item_b] {
+                for _ in 0..recipe.min_rank {
+                    w.loadout.apply_upgrade(id);
+                }
+            }
+            let choices = w.loadout.roll_choices(&mut w.rng);
+            let slot = choices
+                .iter()
+                .position(|c| c.item_id == recipe.evolution_id)
+                .unwrap();
+            w.upgrade_choices = choices;
+            w.phase = GamePhase::LevelUp;
+            w.choose_upgrade(slot as u32);
+            assert!(w.loadout.has_evolution(recipe.evolution_id));
+            let (px, py) = (w.player_x, w.player_y);
+            let step = |w: &mut World| w.step(InputFrame::default(), false);
+            match recipe.evolution_id {
+                EVO_KALEIDOSCOPE_RAY => {
+                    w.shards.spawn(px + 70.0, py, 0.0, 0.0, 0.0).unwrap();
+                    w.bullets
+                        .spawn(
+                            BulletTeam::Player,
+                            LANCE,
+                            px + 70.0,
+                            py,
+                            0.0,
+                            0.0,
+                            15.0,
+                            5.0,
+                            20,
+                            1,
+                        )
+                        .unwrap();
+                    let i = w
+                        .enemies
+                        .spawn(EnemyKind::SwarmDrifter, px + 145.0, py, 100.0, 0.0, 11.0)
+                        .unwrap();
+                    step(&mut w);
+                    assert_eq!(w.shards.state[0], 2);
+                    assert!((w.enemies.hp[i] - 80.8).abs() < 0.001);
+                }
+                EVO_EVENT_HORIZON => {
+                    w.shards.spawn(px, py, 0.0, 0.0, 1.0).unwrap();
+                    step(&mut w);
+                    assert_eq!(w.stored_shards, 1);
+                    w.step(
+                        InputFrame {
+                            flags: INPUT_SNAP,
+                            ..InputFrame::default()
+                        },
+                        false,
+                    );
+                    assert_eq!(w.stored_shards, 0);
+                    assert_eq!(w.shards.state[0], 2);
+                }
+                EVO_TESLA_LATTICE => {
+                    queue_shard(&mut w, 350.0, 350.0, 0.0, 1);
+                    let i = w
+                        .enemies
+                        .spawn(EnemyKind::SwarmDrifter, 465.0, 350.0, 100.0, 0.0, 11.0)
+                        .unwrap();
+                    step(&mut w);
+                    assert!(w.enemies.hp[i] < 100.0);
+                }
+                EVO_SINGULARITY_COLLAPSE => {
+                    let i = w
+                        .enemies
+                        .spawn(EnemyKind::SwarmDrifter, 400.0, 400.0, 100.0, 0.0, 11.0)
+                        .unwrap();
+                    w.bullets
+                        .spawn(
+                            BulletTeam::Player,
+                            MORTAR,
+                            400.0,
+                            400.0,
+                            0.0,
+                            0.0,
+                            20.0,
+                            11.0,
+                            0,
+                            1,
+                        )
+                        .unwrap();
+                    step(&mut w);
+                    assert_eq!(w.bullets.kind[0], SINGULARITY);
+                    assert_eq!(w.enemies.hp[i], 80.0);
+                    for _ in 0..36 {
+                        step(&mut w);
+                    }
+                    assert_eq!(w.bullets.len, 0);
+                    assert_eq!(w.enemies.hp[i], 44.0);
+                }
+                EVO_RICOCHET_STORM => {
+                    w.bullets
+                        .spawn(
+                            BulletTeam::Player,
+                            FLAK,
+                            500.0,
+                            500.0,
+                            0.0,
+                            0.0,
+                            10.0,
+                            4.0,
+                            20,
+                            1,
+                        )
+                        .unwrap();
+                    w.bullets
+                        .spawn(
+                            BulletTeam::Enemy,
+                            3,
+                            500.0,
+                            500.0,
+                            0.0,
+                            0.0,
+                            1.0,
+                            4.0,
+                            20,
+                            1,
+                        )
+                        .unwrap();
+                    step(&mut w);
+                    assert_eq!(w.bullets.len, 0);
+                    let i = w
+                        .bullets
+                        .spawn(
+                            BulletTeam::Player,
+                            FLAK,
+                            1.0,
+                            100.0,
+                            -600.0,
+                            0.0,
+                            10.0,
+                            4.0,
+                            20,
+                            1,
+                        )
+                        .unwrap();
+                    w.bullets.rebounds[i] = 2;
+                    step(&mut w);
+                    assert_eq!(w.bullets.vx[i], 840.0);
+                    assert_eq!(w.bullets.rebounds[i], 1);
+                }
+                EVO_BULLET_TIME_RIPPLE => {
+                    for _ in 0..30 {
+                        queue_shard(&mut w, 250.0, 250.0, 0.0, 1);
+                    }
+                    w.bullets
+                        .spawn(
+                            BulletTeam::Enemy,
+                            3,
+                            500.0,
+                            500.0,
+                            60.0,
+                            0.0,
+                            1.0,
+                            4.0,
+                            100,
+                            1,
+                        )
+                        .unwrap();
+                    step(&mut w);
+                    assert_eq!(w.bullet_time, 42);
+                    assert!((w.bullets.x[0] - 500.35).abs() < 0.001);
+                }
+                EVO_SUPERCRITICAL_HALO => {
+                    w.tick = 5;
+                    w.multiplier = 25.0;
+                    w.enemies
+                        .spawn(EnemyKind::SwarmDrifter, px + 55.0, py, 1.0, 0.0, 11.0)
+                        .unwrap();
+                    step(&mut w);
+                    assert_eq!(w.enemies.len, 0);
+                    assert_eq!(w.shards.len, 2);
+                }
+                EVO_AEGIS_NOVA => {
+                    w.hp = 2;
+                    for _ in 0..20 {
+                        w.bullets
+                            .spawn(
+                                BulletTeam::Enemy,
+                                3,
+                                px + 22.0,
+                                py,
+                                0.0,
+                                0.0,
+                                1.0,
+                                4.0,
+                                20,
+                                1,
+                            )
+                            .unwrap();
+                    }
+                    step(&mut w);
+                    assert_eq!(w.hp, 3);
+                    w.player_iframes = 0;
+                    w.bullets
+                        .spawn(BulletTeam::Enemy, 3, px, py, 0.0, 0.0, 1.0, 4.0, 20, 1)
+                        .unwrap();
+                    step(&mut w);
+                    assert_eq!(w.hp, 2);
+                    assert!(w.bullets.ttl[..w.bullets.len].iter().all(|&ttl| ttl == 0));
+                }
+                _ => unreachable!(),
+            }
+            assert!(w.combat_state_is_finite());
+        }
+    }
+
+    #[test]
+    fn determinism_holds_with_full_build_matrix() {
+        for chassis in [
+            ChassisId::Vectra01,
+            ChassisId::AetherVortex,
+            ChassisId::GlassEdge,
+        ] {
+            let make = || {
+                let mut w = World::new(0xa71e_2026 ^ chassis as u64, chassis);
+                w.disable_visuals();
+                w.bot_profile = BotProfile::Skilled;
+                w.debug_jump_wave(4);
+                w.loadout.weapon_ranks = [5; 5];
+                w.loadout.module_ranks = [5; 15];
+                w.loadout.evolutions_mask = 0xff;
+                w.player_iframes = 1801;
+                w.debug_spawn_shard_cluster(1100.0, 540.0, 128);
+                w
+            };
+            let (mut a, mut b) = (make(), make());
+            for t in 0..1800 {
+                a.step(InputFrame::default(), false);
+                b.step(InputFrame::default(), false);
+                a.enter_endless();
+                b.enter_endless();
+                if t % 60 == 0 {
+                    assert!(a.combat_state_is_finite());
+                    assert_eq!(a.state_checksum(), b.state_checksum());
+                }
+            }
+            assert_eq!(a.state_checksum(), b.state_checksum());
+        }
+    }
+
+    #[test]
+    fn endless_stays_endless_across_boss_cleanup_and_upgrade() {
+        let mut w = combat_test_world();
+        w.phase = GamePhase::Victory;
+        w.enter_endless();
+        assert_eq!(w.hud.act, 5);
+        let i = w
+            .enemies
+            .spawn(EnemyKind::FinalBossMonolith, 400.0, 400.0, 1.0, 0.0, 46.0)
+            .unwrap();
+        shoot_enemy(&mut w, i, 2.0);
+        w.step(InputFrame::default(), false);
+        assert_eq!(w.phase, GamePhase::Endless);
+        let next = w.xp_next;
+        queue_shard(&mut w, 400.0, 400.0, next, 2);
+        w.step(InputFrame::default(), false);
+        assert_eq!(w.phase, GamePhase::LevelUp);
+        w.choose_upgrade(0);
+        assert_eq!(w.phase, GamePhase::Endless);
+        assert_eq!(w.hud.act, 5);
+    }
+
+    #[test]
+    fn snap_preview_is_bounded_and_preserves_threat_layer() {
+        use crate::config::{MAX_BULLETS, MAX_PARTICLES, MAX_SHARDS};
+        let mut w = combat_test_world();
+        for j in 0..MAX_SHARDS {
+            w.shards
+                .spawn(
+                    w.player_x + (j % 16) as f32 * 6.0,
+                    w.player_y + (j / 16 % 16) as f32 * 6.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                )
+                .unwrap();
+        }
+        crate::render_pack::pack_world_instances(&mut w);
+        let links = w.gpu_instances[..w.gpu_instance_len]
+            .iter()
+            .filter(|inst| {
+                inst.shape_flags >> 16 == 1
+                    && inst.shape_flags & 0xff == ShapeId::TelegraphBeam as u32
+            })
+            .count();
+        assert_eq!(links, 96);
+        for _ in 0..MAX_PARTICLES {
+            w.particles
+                .emit(500.0, 500.0, 0.0, 0.0, 5.0, 1.0, 0.0, 0x30808080, 1);
+        }
+        for _ in 0..MAX_BULLETS {
+            w.bullets
+                .spawn(
+                    BulletTeam::Enemy,
+                    3,
+                    500.0,
+                    500.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    5.0,
+                    20,
+                    1,
+                )
+                .unwrap();
+        }
+        w.enemies
+            .spawn(EnemyKind::BeamLancer, 500.0, 500.0, 10.0, 0.0, 13.0)
+            .unwrap();
+        w.enemies.ai_state[0] = 1;
+        crate::render_pack::pack_world_instances(&mut w);
+        let instances = &w.gpu_instances[..w.gpu_instance_len];
+        assert_eq!(
+            instances
+                .iter()
+                .filter(|i| i.shape_flags >> 16 == 3)
+                .count(),
+            MAX_BULLETS + 2
+        );
+        assert!(instances
+            .windows(2)
+            .all(|pair| pair[0].shape_flags >> 16 <= pair[1].shape_flags >> 16));
+        assert!(instances
+            .iter()
+            .all(|i| i.rgba_packed != COL_THREAT_CRIMSON || i.shape_flags >> 16 == 3));
     }
 }

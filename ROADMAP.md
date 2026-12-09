@@ -1,27 +1,32 @@
 # Roadmap
 
-Current baseline: [STATUS.md](STATUS.md). Completed work belongs in [CHANGELOG.md](CHANGELOG.md) and dated records under `docs/records/`.
+Current baseline: [STATUS.md](STATUS.md) (`0.2.0-demo` — M1 Complete). Completed work lives in [CHANGELOG.md](CHANGELOG.md) and `docs/records/`.
 
-## P0 — Core Gameplay Vertical Slice → Complete 8-Minute Arcade Loop
+## Completed — M1: Full 8-Minute Playable Core Demo (`0.2.0-demo`)
 
-- [ ] **WP-01 · Enemy Archetypes & Dual-Boss State Machines** ([task spec](docs/tasks/WP-01-enemies-and-bosses.md))
-  - Boids separation for `SwarmDrifter`; standoff kiting + 6-way rings for `HexOrbiter`; `>=600ms` dashed telegraph + `950 px/s` lance dash for `BeamLancer`; shard-stealing vortex & 150% drop for `ShardSiphon`; 3-pylon `HEX-WEAVER` mid-boss; 3-phase `MONOLITH PRISM` final boss.
-- [ ] **WP-02 · 3 Chassis × 5 Weapons × 15 Modules × 8 Resonance Evolutions** ([task spec](docs/tasks/WP-02-weapons-modules-evolutions.md))
-  - Wire full combat mechanics for `Prism Lance`, `Orbit Saw`, `Arc Whip`, `Pulse Mortar`, `Flak Scatter`, all 15 transformative modules, and all 8 Resonance Evolutions (`201..208`).
-- [ ] **WP-03 · Skilled Bot Intelligence & Monte Carlo Balance Gate**
-  - Upgrade `bot.rs` (`ShardSiphon` priority, `BeamLancer` ray avoidance, cluster herding) and add `sim-cli sweep --assert-balance` enforcing Balanced `40–65%` win rate, Skilled `>=75%` win rate, `0` panics / `0` NaN.
+- [x] **WP-01 · Enemy Archetypes & Dual-Boss State Machines** (`SwarmDrifter` Boids, `HexOrbiter`, `PrismSplitter`, `BeamLancer >=600ms`, `ShardSiphon`, `HEX-WEAVER`, 3-phase `MONOLITH PRISM`)
+- [x] **WP-02 · 3 Chassis × 5 Weapons × 15 Modules × 8 Resonance Evolutions** (all active combat rules + 3 determinism/coverage tests)
+- [x] **WP-03 · Skilled Bot Intelligence & Monte Carlo Balance Gate** (`sim-cli sweep --runs 20 --profile all --assert-balance`: Casual 25%, Balanced 45%, Skilled 95%)
+- [x] **WP-04 · Playable Title Screen, Chassis Select, Daily Seed, Resonance Codex & Endless Mode**
+- [x] **WP-05 · WebGL2 Shader Polish & Aspect-Safe 16:9 Projection** (notched Chevron, Snap-Link gold hairlines, 6-segment Boss fracture shield, fitted 16:9 aim)
 
-## P1 — Frontend Polish, Visual Juice, CPA Art & itch.io Launch
+## Active P0 — M2: Commercial-Grade Visuals, Arena Events & Dynamic Audio
 
-- [ ] **WP-04 · Title Screen, Chassis Select, Daily Seed & In-Game Resonance Codex**
-  - Pre-start title overlay, chassis unlock persistence (`localStorage`), `YYYYMMDD` Daily Seed toggle, full collapsible Resonance Codex viewer, Victory → Endless Overclock transition, floating chain-combo callout.
-- [ ] **WP-05 · WebGL2 Shader Polish & Aspect-Safe Input Mapping**
-  - Subtle golden Snap-Link hairlines between armed shards inside `snap_radius`, segmented Boss fracture-shield ring rendering (`aux_param`), refined `Chevron` & `Siphon` bloom tuning, and 16:9 aspect-preserving mouse coordinate projection.
-- [ ] **WP-06 · Storefront Art (CPA), itch.io Package & Devin T4 GPU Verification**
-  - Generate storefront/title art per [docs/art-brief.md](docs/art-brief.md); verify `./scripts/pack-itch.sh` and live Safari/Chrome/Firefox embed; run Devin T4 GPU visual verification via `scripts/devin-handoff.sh` and capture `devin.ai/gaming-credits` materials.
+Full autonomous sprint spec: [docs/tasks/M2-commercial-polish.md](docs/tasks/M2-commercial-polish.md)
+
+- [ ] **M2-A · CPA Storefront & Title Key Art Integration** (`title-bg.webp`, `chassis-{0,1,2}.webp`, `itch-cover.png`, `social-og.png` generated & visually audited)
+- [ ] **M2-B · Commercial-Grade UI Overhaul** (eliminate native radio forms, bespoke Dark-Prism Chassis cards with emblems, active build strip, polished upgrade cards & Codex, 10s diegetic onboarding, pause/audio controls)
+- [ ] **M2-C · Combat Spectacle & Four-Act Atmosphere** (player dash ribbon/afterimages, chain-hop golden fracture web, 4-act subtle palette progression, parallax geometric void dust & depth rings, floating chain callouts)
+- [ ] **M2-D · In-Arena Dynamic Mechanics** (**Refraction Gates** every ~42s that detonate on pass-through + **Anomaly Bounty Core** timed events in Act II & Act III)
+- [ ] **M2-E · Dynamic Procedural Dark-Synth Pulse & Stereo Audio** (124 BPM intensity-reactive synth pulse + `StereoPannerNode` positional SFX + `[M]` mute toggle)
+
+## P1 — Distribution & Devin for Gaming Launch
+
+- [ ] **M3 · Live Browser & Devin T4 GPU Acceptance**
+  - Switch `Shallow-dusty/latticebreak` public (user confirmation), upload `dist/latticebreak-itch.zip` + CPA cover/banner to `itch.io`, run Safari/Chrome/Firefox embed smoke, and submit 2–3 min gameplay/architecture video to `devin.ai/gaming-credits`.
 
 ## Candidate Future Features (Uncommitted)
 
-- Tauri desktop wrapper (`PC` / `macOS`) reusing the exact `sim-core` crate and `web/` bundle.
-- Compact deterministic replay file export/import (`seed + input_log.bin`, ~4 KB/run).
-- Optional WebGPU compute/instancing backend once Firefox Linux/Android exits Nightly.
+- Tauri desktop wrapper (`PC` / `macOS`) reusing `sim-core` + `web/`.
+- Shareable deterministic replay export/import (`seed + input_log.bin`).
+- Optional WebGPU backend once Firefox Linux/Android exits Nightly.

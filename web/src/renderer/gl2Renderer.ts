@@ -111,8 +111,10 @@ export class Gl2Renderer {
 
   resize(): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(320, Math.floor(this.canvas.clientWidth * dpr));
-    const h = Math.max(180, Math.floor(this.canvas.clientHeight * dpr));
+    // The CSS canvas is the fitted arena; use that same rectangle for render resolution and aim.
+    const rect = this.canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
     if (this.canvas.width === w && this.canvas.height === h && this.sceneRt) return;
     this.canvas.width = w;
     this.canvas.height = h;

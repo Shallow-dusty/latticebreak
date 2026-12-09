@@ -29,47 +29,40 @@ zero-asset procedural Web Audio synthesizer.
   logs, raw benchmark dumps, or review screenshots into code branches. Generated
   outputs stay under ignored `build/`, `dist/`, `target/`, and `web/dist/`.
 
-## Multi-Agent Division & Workflow
+## Fast-Track Milestone Workflow (Owned Repo)
 
-Aligned with `~/03.AI-Zenith/10.OpenSource/WORKFLOW.md` (project-local details in
-[docs/workflow.md](docs/workflow.md)):
+Because this is our own greenfield repository (not an upstream OSS PR), we use a
+**high-velocity milestone sprint loop** (details in [docs/workflow.md](docs/workflow.md)):
 
-- **Architect / Coordinator**: Owns architecture, invariants, task specs under
-  `docs/tasks/`, diff review, SSH-signed main commits, and `STATUS.md` /
-  `ROADMAP.md` / `CHANGELOG.md` updates. Avoid heavy multi-round coding inside
-  the coordinator thread.
-- **Implementation (GPT / Sol / Codex)**: Works in an isolated `git worktree`
-  (outside the repo root, e.g. `../25.Latticebreak-worktrees/<slug>`) strictly
-  per `docs/tasks/<WP>.md`, adds regression tests, and runs the tiered gate
-  `node scripts/check.mjs quick|full`. If a worker cannot reach the 1Password
-  SSH Agent, never use `--no-verify` or bypass signing—leave clean staged/local
-  changes for coordinator verification and signing.
-- **Independent Read-Only Audit (Astra)**: Audits a fixed commit SHA inside a
-  `git archive` physical copy; never mutates worktrees or commits. Final audit
-  round before merging/pushing must explicitly return `PASS`.
-- **Devin (on-demand verification & GPU playtest only)**: Follows the dual-branch
-  protocol via `scripts/devin-handoff.sh` (`review/<slug>` code-only snapshot +
-  Devin `--orphan` `artifacts/<slug>` returning `SUMMARY.md`, `logs/`,
-  `screenshots/` / recordings). Never mix review artifacts into code branches.
-- **Circuit breakers**: Local self-audit rework (`[自审打回]`) allows up to `R4`
-  before stopping for user decision; external/CI rejection stops at `R2`.
-- **Execution channels never mix**: External coordinator sessions (e.g.
-  Antigravity) output direct copy-paste prompts for standalone dev/audit windows
-  (no `pi_messenger` mentions); Pi sessions dispatch via `pi_messenger`. Audit
-  prompts state exact SHA, scope, and read-only rules directly—no role-play
-  headers.
+- **Architect / Coordinator**: Defines architecture, invariants, and milestone
+  task specs under `docs/tasks/M*.md`; takes over at **major milestone
+  checkpoints** (playable demo / major feature release) for holistic diff audit,
+  1Password SSH-signed merge to `main`, push, and `STATUS.md` / `ROADMAP.md` /
+  `CHANGELOG.md` updates.
+- **Implementation + Self-Audit (GPT / Codex)**: Works autonomously across an
+  entire milestone inside an isolated `git worktree` (e.g.
+  `../25.Latticebreak-worktrees/<slug>`), implementing all milestone steps,
+  writing regression tests, running its own adversarial self-audit checklist,
+  fixing any issues internally (up to 4 self-audit rounds), and passing
+  `node scripts/check.mjs release` before handing back to the coordinator.
+  If the worker cannot reach the 1Password SSH Agent, never use `--no-verify` or
+  bypass signing—keep clean staged changes or unsigned local commits for
+  coordinator verification and signing.
+- **Devin (milestone GPU verification & trailer capture)**: Triggered on major
+  milestones via `scripts/devin-handoff.sh` (`review/<slug>` code-only snapshot
+  + Devin `--orphan` `artifacts/<slug>`). Never mix review artifacts into code
+  branches.
+- **Execution channels never mix**: External coordinator sessions (Antigravity)
+  output direct copy-paste prompts for standalone dev windows; Pi sessions
+  dispatch via `pi_messenger`.
 
 ## Development & Documentation Layout
 
-- Read `STATUS.md`, `ROADMAP.md`, and the target `docs/tasks/` spec before
-  editing.
-- Use `node scripts/check.mjs quick|full|release` as the single shared local/CI
-  gate runner.
+- Read `STATUS.md`, `ROADMAP.md`, and the active `docs/tasks/M*.md` milestone
+  spec before editing.
+- Use `node scripts/check.mjs quick|full|release` as the single shared gate.
 - `STATUS.md` owns current version, verified baseline, and open limits;
   `ROADMAP.md` owns pending work; `CHANGELOG.md` owns completed history;
-  `README.md` stays static (no rolling counts or dynamic SHAs).
-- Current topic guides stay in `docs/`; ADRs in `docs/decisions/`; dated
-  research/audit/acceptance records in `docs/records/`; active task specs in
-  `docs/tasks/`; superseded material in `docs/90.Archive/` with `ARCHIVE_NOTE.md`.
-- Local commits use 1Password SSH signing; creating remotes, pushing, or
-  publishing to GitHub / itch.io requires explicit user authorization.
+  `README.md` stays static.
+- Local commits on `main` use 1Password SSH signing; public visibility changes
+  or itch.io publishing require explicit user confirmation.

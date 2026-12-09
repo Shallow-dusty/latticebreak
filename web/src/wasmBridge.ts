@@ -55,6 +55,7 @@ interface RawWasmExports {
   sim_init(seedLo: number, seedHi: number, chassisId: number): void;
   sim_step(moveX: number, moveY: number, aimX: number, aimY: number, flags: number): void;
   sim_choose_upgrade(slotIdx: number): void;
+  sim_enter_endless(): void;
   sim_set_bot_mode(profile: number): void;
   sim_debug_jump_wave(act: number): void;
   sim_debug_spawn_shard_cluster(x: number, y: number, count: number): void;
@@ -129,6 +130,10 @@ export class SimBridge {
 
   chooseUpgrade(slotIdx: number): void {
     this.ex.sim_choose_upgrade(slotIdx >>> 0);
+  }
+
+  enterEndless(): void {
+    this.ex.sim_enter_endless();
   }
 
   setBotMode(profile: number): void {
