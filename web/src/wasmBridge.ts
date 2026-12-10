@@ -57,6 +57,10 @@ interface RawWasmExports {
   sim_choose_upgrade(slotIdx: number): void;
   sim_enter_endless(): void;
   sim_build_bits(): number;
+  sim_set_run_mode(mode: number): void;
+  sim_contract_bits(): number;
+  sim_pull_energy(): number;
+  sim_debug_set_contract(id: number): void;
   sim_arena_event_bits(): number;
   sim_set_bot_mode(profile: number): void;
   sim_debug_jump_wave(act: number): void;
@@ -139,6 +143,10 @@ export class SimBridge {
   }
 
   readBuildBits(): number { return this.ex.sim_build_bits(); }
+  setRunMode(mode: number): void { this.ex.sim_set_run_mode(mode); }
+  readContractBits(): number { return this.ex.sim_contract_bits(); }
+  readPullEnergy(): number { return this.ex.sim_pull_energy(); }
+  debugSetContract(id: number): void { this.ex.sim_debug_set_contract(id); }
 
   readArenaEventBits(): number { return this.ex.sim_arena_event_bits(); }
 

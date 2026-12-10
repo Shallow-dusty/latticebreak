@@ -1,8 +1,10 @@
 //! Fixed-capacity arena objectives. All schedules and expiry windows use combat ticks.
 use crate::{
+    builds::{ChassisId, CONTRACT_GLASS},
     config::*,
+    entities::EnemyKind,
     protocol::{AudioEventKind, GamePhase},
-    world::World,
+    world::{RunMode, World},
 };
 use core::f32::consts::TAU;
 
@@ -10,6 +12,8 @@ pub(crate) const EVENT_LIFE: u32 = 22 * 60;
 pub(crate) const GATE_HALF: f32 = 65.0;
 pub(crate) const BOUNTY_R: f32 = 31.0;
 const FIRST_GATE: u32 = 16 * 60;
+const ZERO_GUN_FIRST_GATE: u32 = 8 * 60;
+const ZERO_GUN_GATE_LIFE: u32 = 48 * 60;
 const BOUNTY_TICKS: [u32; 2] = [165 * 60, 300 * 60];
 const GATE_BLAST: f32 = 280.0;
 
@@ -31,25 +35,25 @@ pub(crate) struct Bounty {
 }
 
 pub(crate) struct ArenaEvents {
-    pub gates: [Gate; 2],
+    pub gates: [Gate; 3],
     pub bounty: Option<Bounty>,
     pub(crate) next_gate: u32,
     pub(crate) next_bounty: usize,
 }
 
 impl ArenaEvents {
-    pub fn new() -> Self {
+    pub fn new(mode: RunMode) -> Self {
         Self {
-            gates: [Gate::default(); 2],
+            gates: [Gate::default(); 3],
             bounty: None,
-            next_gate: FIRST_GATE,
+            next_gate: if mode == RunMode::ZeroGun { ZERO_GUN_FIRST_GATE } else { FIRST_GATE },
             next_bounty: 0,
         }
     }
 
-    pub fn jump(&mut self, tick: u32) {
-        *self = Self::new();
-        self.next_gate = tick.max(FIRST_GATE);
+    pub fn jump(&mut self, tick: u32, mode: RunMode) {
+        *self = Self::new(mode);
+        self.next_gate = tick.max(self.next_gate);
         self.next_bounty = BOUNTY_TICKS.partition_point(|&due| due <= tick);
     }
 }
@@ -103,23 +107,26 @@ impl World {
     }
 
     pub(crate) fn spawn_arena_events(&mut self) {
+        let zero_gun = self.run_mode == RunMode::ZeroGun;
         if self.tick >= self.arena_events.next_gate {
             if let Some(i) = self
                 .arena_events
-                .gates
+                .gates[..if zero_gun { 3 } else { 2 }]
                 .iter()
                 .position(|g| g.expires <= self.tick)
             {
                 // Keep the whole 130 px span at least 220 px from the arena edge.
-                let (x, y) = self.event_position(220.0 + GATE_HALF, 240.0);
+                let margin = 220.0 + GATE_HALF;
+                let (x, y) = if zero_gun { self.zero_gun_gate_position(margin) } else { self.event_position(margin, 240.0) };
                 self.arena_events.gates[i] = Gate {
                     x,
                     y,
                     angle: self.rng.range_f32(0.0, TAU),
-                    expires: self.tick + EVENT_LIFE,
+                    expires: self.tick + if zero_gun { ZERO_GUN_GATE_LIFE } else { EVENT_LIFE },
                 };
+                let (interval, spread) = if zero_gun { (16, 4) } else { (38, 6) };
                 self.arena_events.next_gate =
-                    self.tick + 38 * 60 + self.rng.range_usize(6 * 60 + 1) as u32;
+                    self.tick + interval * 60 + self.rng.range_usize(spread * 60 + 1) as u32;
             }
         }
         if self
@@ -142,6 +149,52 @@ impl World {
             });
             self.arena_events.next_bounty += 1;
         }
+    }
+
+    pub(crate) fn spawn_drifting_cluster(&mut self) {
+        if self.run_mode != RunMode::ZeroGun || self.tick % 300 != 0 {
+            return;
+        }
+        let (px, py) = (self.player_x, self.player_y);
+        let mut focus = None;
+        let mut best = f32::INFINITY;
+        for i in 0..self.enemies.len {
+            if self.enemies.hp[i] <= 0.0 || self.enemies.kind[i] > EnemyKind::PrismSplitter as u8 {
+                continue;
+            }
+            let (dx, dy) = (self.enemies.x[i] - px, self.enemies.y[i] - py);
+            let distance = dx.hypot(dy);
+            if (200.0..520.0).contains(&distance) && (distance - 320.0).abs() < best {
+                best = (distance - 320.0).abs();
+                // Seed between the player and a reachable pack, clear of contact range.
+                let reach = (distance - 95.0).clamp(150.0, 315.0) / distance;
+                focus = Some((px + dx * reach, py + dy * reach));
+            }
+        }
+        let (x, y) = focus.unwrap_or_else(|| {
+            let angle = self.rng.range_f32(0.0, TAU);
+            (px + angle.cos() * 235.0, py + angle.sin() * 235.0)
+        });
+        let count = 5 + self.rng.range_usize(3) as u32;
+        self.scatter_shards(x.clamp(90.0, ARENA_W - 90.0), y.clamp(90.0, ARENA_H - 90.0), count, false);
+    }
+
+    fn zero_gun_gate_position(&mut self, margin: f32) -> (f32, f32) {
+        // Stay within one short chase so the gate can serve as a repeatable
+        // arena weapon rather than a long detour through enemy spawn lanes.
+        let start = self.rng.range_f32(0.0, TAU);
+        for i in 0..8 {
+            let (sin, cos) = (start + i as f32 * TAU / 8.0).sin_cos();
+            let x = (self.player_x + 315.0 * cos).clamp(margin, ARENA_W - margin);
+            let y = (self.player_y + 315.0 * sin).clamp(margin, ARENA_H - margin);
+            if (self.player_x - x).hypot(self.player_y - y) >= 240.0
+                && (self.player_x - x).hypot(self.player_y - y) <= 475.0
+                && self.arena_events.gates.iter().all(|g| g.expires <= self.tick || (x - g.x).hypot(y - g.y) >= 175.0)
+            {
+                return (x, y);
+            }
+        }
+        self.event_position(margin, 240.0)
     }
 
     fn event_position(&mut self, margin: f32, min_dist: f32) -> (f32, f32) {
@@ -167,14 +220,22 @@ impl World {
         )
     }
 
-    pub(crate) fn cross_gates(&mut self, from: (f32, f32)) {
+    pub(crate) fn cross_gates(&mut self, from: (f32, f32), snap_from: Option<(f32, f32)>) {
         let to = (self.player_x, self.player_y);
         for i in 0..self.arena_events.gates.len() {
             let g = self.arena_events.gates[i];
-            if g.expires <= self.tick || !g.crossed(from, to) {
+            if g.expires <= self.tick {
+                continue;
+            }
+            let crossed_by_snap = snap_from.is_some_and(|start| g.crossed(start, to));
+            let crossed_by_move = g.crossed(from, snap_from.unwrap_or(to));
+            if !crossed_by_snap && !crossed_by_move {
                 continue;
             }
             self.arena_events.gates[i].expires = 0;
+            if crossed_by_snap && self.loadout.chassis == ChassisId::GlassEdge {
+                self.snap_cooldown = 0;
+            }
             let (sin, cos) = g.angle.sin_cos();
             let damage = 220.0 * self.loadout.damage_multiplier(self.level);
             let mut broke = false;
@@ -205,7 +266,11 @@ impl World {
                     j += 1;
                 }
             }
-            self.scatter_event_shards(g.x, g.y, 14);
+            let glass = self.has_contract(CONTRACT_GLASS);
+            self.scatter_shards(g.x, g.y, if glass { 28 } else { 14 }, true);
+            if glass {
+                self.grant_xp(14.0 * 2.8 * 1.75);
+            }
             self.multiplier = (self.multiplier + 2.0).min(99.0);
             self.hitstop_ticks = self.hitstop_ticks.max(2);
             self.event_burst(g.x, g.y, 68.0, 320.0, AudioEventKind::GateShattered);
@@ -231,29 +296,31 @@ impl World {
             return;
         }
         self.arena_events.bounty = None;
-        self.scatter_event_shards(b.x, b.y, 24);
-        self.score = self
-            .score
-            .saturating_add(7500 + (self.multiplier * 250.0) as u32);
-        if self.phase == GamePhase::LevelUp {
-            // Bank a complete additional choice without replacing an already offered card set.
-            self.bounty_upgrades = self.bounty_upgrades.saturating_add(1);
-        } else if matches!(self.phase, GamePhase::Playing | GamePhase::Endless) {
-            self.grant_xp(self.xp_next);
+        let glass = self.has_contract(CONTRACT_GLASS);
+        self.scatter_shards(b.x, b.y, if glass { 48 } else { 24 }, true);
+        self.add_score(7500.0 + self.multiplier * 250.0);
+        // Bounty shards must be harvested through Snap under Glass Protocol.
+        if !glass {
+            if self.phase == GamePhase::LevelUp {
+                // Bank a complete additional choice without replacing an already offered card set.
+                self.bounty_upgrades = self.bounty_upgrades.saturating_add(1);
+            } else if matches!(self.phase, GamePhase::Playing | GamePhase::Endless) {
+                self.grant_xp(self.xp_next);
+            }
         }
         self.event_burst(b.x, b.y, 55.0, 270.0, AudioEventKind::BountyHarvested);
     }
 
-    fn scatter_event_shards(&mut self, x: f32, y: f32, count: u32) {
+    fn scatter_shards(&mut self, x: f32, y: f32, count: u32, gold: bool) {
         let offset = self.rng.range_f32(0.0, TAU);
         for i in 0..count {
             let (s, c) = (offset + i as f32 * TAU / count as f32).sin_cos();
-            let r = self.rng.range_f32(46.0, 82.0);
+            let r = if gold { self.rng.range_f32(46.0, 82.0) } else { self.rng.range_f32(24.0, 68.0) };
             if let Some(j) = self
                 .shards
                 .spawn(x + c * r, y + s * r, c * 55.0, s * 55.0, 2.8)
             {
-                self.shards.gold[j] = true;
+                self.shards.gold[j] = gold;
             }
         }
     }

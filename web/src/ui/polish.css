@@ -107,6 +107,12 @@ body.at-title canvas { animation: title-breathe 6s ease-in-out infinite alternat
 #build-strip { display: flex; align-items: center; gap: 3px; white-space: nowrap; height: min(2.5dvh,21px); border: 1px solid #91aebd5e; padding-inline: 4px; }
 .build-token { display: inline-flex; align-items: center; gap: 3px; padding: 0 2px; min-width: 0; color: #adeadf; font-size: clamp(6px,1.18dvh,9px); letter-spacing: .07em; }
 .build-token.evo { color: #f0cf89; }
+.build-token.physics { color: #adeadf; font-weight: 750; }
+.build-token.contract-badge { color: #ebceff; background: #362640; border: 1px solid #986dc36a; border-radius: 2px; }
+.pull-readout { display: inline-flex; align-items: center; gap: 4px; padding-inline: 2px 5px; color: #aba4d8; font-size: clamp(6px,1.18dvh,9px); }
+#pull-charge { width: 26px; height: 6px; accent-color: #a7a4ff; }
+#pull-charge::-webkit-meter-bar { background: #201d35; border: 0; }
+#pull-charge::-webkit-meter-optimum-value { background: linear-gradient(90deg,#af83e6,#78e6d8); }
 .build-token b { font-weight: 500; color: var(--paper); }
 
 .modal, dialog.modal { color: var(--paper); border: 1px solid #7598ae80; border-radius: 7px; background: linear-gradient(152deg,#101b2c,#0a101c 66%); box-shadow: 0 20px 120px #000a; }
@@ -129,6 +135,29 @@ dialog.modal::backdrop { background: #070a13a8; backdrop-filter: blur(5px); }
 .card:hover { border-color: var(--accent); }
 .card .card-tag { color: var(--accent); }
 .card-glyph { display: grid; place-items: center; color: var(--accent); font: 400 24px/1 var(--display); width: 32px; aspect-ratio: 1; border: 1px solid currentColor; background: #0d1320; border-radius: 7px; margin-bottom: 9px; }
+.modal.fracture-modal { width: min(800px,92vw); padding: clamp(15px,3vw,30px); background: linear-gradient(143deg,#241c2e,#111024 55%,#17112a); border-color: #c59efd65; }
+.fracture-kicker { display: flex; justify-content: space-between; gap: 8px; color: #d5b5f0; }
+.fracture-modal h2 { color: #ffe2a4; font-size: clamp(16px,4vw,33px); margin-bottom: 3px; }
+.fracture-subtitle { color: #b9aecf; font-size: clamp(9px,1.4vw,11px); letter-spacing: .22em; margin-bottom: clamp(10px,2.7vh,22px); }
+.contract-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: clamp(6px,2vw,16px); }
+.contract-grid:has(> :only-child) { grid-template-columns: minmax(0,1fr); }
+.card.contract-card {
+  --accent: #ffd890; display: flex; flex-direction: column; align-items: flex-start;
+  padding: clamp(8px,2.2vw,22px); min-width: 0; overflow: hidden;
+  background: radial-gradient(ellipse at 90% 0%,#6e4b386a,transparent 62%),linear-gradient(152deg,#2b2032,#18121f);
+  border-color: #cba36f6b; border-top: 2px solid var(--accent);
+}
+.card.contract-card:nth-child(2) {
+  --accent: #d4abff;
+  background: radial-gradient(ellipse at 90% 0%,#66469993,transparent 62%),linear-gradient(152deg,#2c2149,#171229);
+  border-color: #a17bd372; border-top-color: var(--accent);
+}
+.card.contract-card:focus-visible, .card.contract-card:hover { outline: none; border-color: var(--accent); box-shadow: inset 0 0 30px #dfc1ff1c; }
+.contract-mark { font: 500 clamp(22px,5.3vw,45px)/1 var(--display); color: var(--accent); margin-bottom: clamp(6px,2vh,16px); text-shadow: 0 0 18px #e9c7ff65; }
+.contract-card .card-title { color: var(--paper); font: 750 clamp(14px,2.5vw,23px)/1.12 var(--display); margin: .48em 0; }
+.contract-rule { display: grid; gap: 3px; color: #e4dae8; font: 500 clamp(11px,1.6vw,14px)/1.36 var(--display); margin-block: 5px; }
+.contract-rule b { color: var(--accent); font: 650 9px ui-monospace,monospace; letter-spacing: .17em; }
+.contract-rule.risk { border-top: 1px solid #e3caff36; margin: auto 0 0; padding-top: 9px; }
 .recipe { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; padding: 12px; }
 .recipe .card-glyph { grid-row: span 2; margin: 0; }
 .recipe strong { color: #f0ca81; font: 700 14px var(--display); }
@@ -149,6 +178,10 @@ dialog.modal::backdrop { background: #070a13a8; backdrop-filter: blur(5px); }
   .card-glyph { float: left; width: 25px; margin-right: 8px; }
   .recipe .card-glyph { float: none; }
   .end-actions { flex-wrap: wrap; }
+  .title-footer { flex-wrap: wrap; }
+  #build-strip { gap: 1px; }
+  .build-token { letter-spacing: 0; }
+  .mode-track small { display: block; margin-top: 2px; }
 }
 @media (prefers-reduced-motion: reduce) {
   body.at-title canvas, #chain-banner.flash, #onboarding[data-stage]:not(.dismissed) { animation: none; }

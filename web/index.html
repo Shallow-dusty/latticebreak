@@ -281,7 +281,7 @@
       <div id="chain-banner" class="hidden" aria-hidden="true"></div>
       <div id="flight-deck" class="hidden">
         <div id="onboarding" class="dismissed"></div>
-        <div id="build-strip" aria-label="Equipped build"></div>
+        <div id="build-strip" aria-label="Equipped build and contracts"></div>
       </div>
       <div id="overlay" class="hidden">
         <div class="modal" id="modal-body"></div>
@@ -302,15 +302,15 @@
             <div class="chassis" role="group" aria-labelledby="chassis-label">
               <button class="chassis-card" type="button" data-chassis="0" aria-pressed="true">
                 <span class="chassis-emblem"><img alt="" /></span>
-                <span class="chassis-copy"><strong>VECTRA-01</strong><small>4 HP · Balanced</small></span><span class="chassis-meta" data-visit="0" data-default="RECOMMENDED"></span>
+                <span class="chassis-copy"><strong>VECTRA-01</strong><small>4 HP · Balanced fire / Pull / Snap</small></span><span class="chassis-meta" data-visit="0" data-default="RECOMMENDED"></span>
               </button>
               <button class="chassis-card" type="button" data-chassis="1" aria-pressed="false">
                 <span class="chassis-emblem"><img alt="" /></span>
-                <span class="chassis-copy"><strong>AETHER-VORTEX</strong><small>4 HP · Shard wake</small></span><span class="chassis-meta" data-visit="1" data-default="CONTROL"></span>
+                <span class="chassis-copy"><strong>AETHER-VORTEX</strong><small>4 HP · Stronger Pull / shard cuts</small></span><span class="chassis-meta" data-visit="1" data-default="CONTROL"></span>
               </button>
               <button class="chassis-card" type="button" data-chassis="2" aria-pressed="false">
                 <span class="chassis-emblem"><img alt="" /></span>
-                <span class="chassis-copy"><strong>GLASS-EDGE</strong><small>2 HP · Wide Snap / graze</small></span><span class="chassis-meta" data-visit="2" data-default="HIGH RISK"></span>
+                <span class="chassis-copy"><strong>GLASS-EDGE</strong><small>2 HP · Snap resets on 4-chain or gate</small></span><span class="chassis-meta" data-visit="2" data-default="HIGH RISK"></span>
               </button>
             </div>
           </section>
@@ -319,6 +319,7 @@
             <h2 class="control-label" id="mode-label">02 <span>RUN MODE</span></h2>
             <div class="mode-track" role="group" aria-labelledby="mode-label">
               <button type="button" data-mode="arcade" aria-pressed="true">8:00 ARCADE</button>
+              <button type="button" data-mode="zerogun" aria-pressed="false" title="No guns. Pull shards and shatter gates.">ZERO-GUN</button>
               <button type="button" data-mode="daily" aria-pressed="false">DAILY SEED <small id="daily-seed"></small></button>
             </div>
           </section>
@@ -330,7 +331,7 @@
         </main>
         <div class="title-coordinate" aria-hidden="true"><span>REFRACTION PLATE</span><b>04</b><span>MONOLITH CLASS</span></div>
       </div>
-      <footer class="title-footer"><span>WASD · MOVE <b>✦</b> SPACE · PHASE-SNAP</span><span>ESC / PAUSE <b>✦</b> M / MUTE</span></footer>
+      <footer class="title-footer"><span>WASD MOVE <b>·</b> RMB/SHIFT PULL LATTICE <b>·</b> SPACE PHASE-SNAP</span><span>ESC PAUSE <b>·</b> M MUTE</span></footer>
     </section>
     <dialog id="pause-menu" class="modal" aria-labelledby="pause-title">
       <div class="eyebrow">FLIGHT LINK SUSPENDED</div>

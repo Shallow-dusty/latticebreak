@@ -24,6 +24,12 @@ impl ChassisId {
 
 /// Stable IDs shared with `web/src/ui/upgradeOverlay.ts` for Codex icons & descriptions.
 /// Weapons: 1..=5, Modules: 101..=115, Resonance Evolutions: 201..=208.
+pub const CONTRACT_TIME: u32 = 301;
+pub const CONTRACT_MIRROR: u32 = 302;
+pub const CONTRACT_WELL: u32 = 303;
+pub const CONTRACT_GLASS: u32 = 304;
+pub(crate) const CONTRACT_IDS: [u32; 4] = [CONTRACT_TIME, CONTRACT_MIRROR, CONTRACT_WELL, CONTRACT_GLASS];
+
 pub const WPN_PRISM_LANCE: u32 = 1;
 pub const WPN_ORBIT_SAW: u32 = 2;
 pub const WPN_ARC_WHIP: u32 = 3;
@@ -211,6 +217,10 @@ impl Loadout {
     /// Rolls 3 deterministic upgrade choices, prioritizing unlocked Resonance Evolutions
     /// and annotating `synergy_partner` so the UI Codex highlights live combos!
     pub fn roll_choices(&self, rng: &mut Rng) -> [UpgradeChoice; 3] {
+        self.roll_choices_for_mode(rng, false)
+    }
+
+    pub(crate) fn roll_choices_for_mode(&self, rng: &mut Rng, zero_gun: bool) -> [UpgradeChoice; 3] {
         let mut out = [UpgradeChoice::default(); 3];
         let mut count = 0usize;
 
@@ -219,7 +229,8 @@ impl Loadout {
             if count >= 3 {
                 break;
             }
-            if !self.has_evolution(rec.evolution_id)
+            if (!zero_gun || rec.item_a > 5)
+                && !self.has_evolution(rec.evolution_id)
                 && self.rank_of(rec.item_a) >= rec.min_rank
                 && self.rank_of(rec.item_b) >= rec.min_rank
             {
@@ -239,13 +250,15 @@ impl Loadout {
         while count < 3 && attempts < 64 {
             attempts += 1;
             let cand = ALL_UPGRADE_POOL[rng.range_usize(ALL_UPGRADE_POOL.len())];
-            if self.rank_of(cand) >= 5 {
+            if self.rank_of(cand) >= 5 || (zero_gun && matches!(cand,
+                1..=5 | MOD_REFRACTOR_SPLIT | MOD_KINETIC_REBOUND | MOD_PIERCE_LENS | MOD_VELOCITY_COIL
+            )) {
                 continue;
             }
             if out[..count].iter().any(|c| c.item_id == cand) {
                 continue;
             }
-            let (partner, evo) = self.find_synergy_hint(cand);
+            let (partner, evo) = if zero_gun { self.find_physics_synergy_hint(cand) } else { self.find_synergy_hint(cand) };
             out[count] = UpgradeChoice {
                 item_id: cand,
                 kind: if cand <= 5 { 0 } else { 1 },
@@ -256,6 +269,11 @@ impl Loadout {
             count += 1;
         }
         out
+    }
+
+    fn find_physics_synergy_hint(&self, item_id: u32) -> (u32, u32) {
+        let (partner, evolution) = self.find_synergy_hint(item_id);
+        if (1..=5).contains(&partner) { (0, 0) } else { (partner, evolution) }
     }
 
     fn find_synergy_hint(&self, item_id: u32) -> (u32, u32) {

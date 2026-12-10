@@ -15,6 +15,7 @@ pub struct DetonationEvent {
     pub y: f32,
     pub xp_value: f32,
     pub hop: u16,
+    pub(crate) snap_origin: u32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -83,6 +84,7 @@ impl ChainEngine {
                     shards.state[idx] = 2;
                     shards.chain_fire_tick[idx] = current_tick;
                     shards.chain_hop[idx] = 0;
+                    shards.snap_origin[idx] = current_tick;
                     ignited += 1;
                 }
             }
@@ -131,6 +133,7 @@ impl ChainEngine {
             let sx = shards.x[idx];
             let sy = shards.y[idx];
             let hop = shards.chain_hop[idx];
+            let snap_origin = shards.snap_origin[idx];
             let xp = shards.xp_value[idx];
             if hop > self.max_hop_this_tick {
                 self.max_hop_this_tick = hop;
@@ -140,6 +143,7 @@ impl ChainEngine {
                 y: sy,
                 xp_value: xp,
                 hop,
+                snap_origin,
             });
             self.current_chain_total += 1;
             if self.current_chain_total > self.max_chain_record {
@@ -155,6 +159,7 @@ impl ChainEngine {
                         shards.state[nbr] = 2;
                         shards.chain_fire_tick[nbr] = next_tick;
                         shards.chain_hop[nbr] = hop.saturating_add(1);
+                        shards.snap_origin[nbr] = snap_origin;
                         if self.record_visuals && d2 > 16.0 {
                             self.fractures[self.fracture_cursor] = FractureArc {
                                 from: (sx, sy),

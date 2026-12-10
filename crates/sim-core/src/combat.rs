@@ -2,7 +2,7 @@
 
 use core::f32::consts::TAU;
 
-use crate::{builds::*, config::*, entities::BulletTeam, protocol::AudioEventKind, world::World};
+use crate::{builds::*, config::*, entities::BulletTeam, protocol::AudioEventKind, world::{RunMode, World}};
 
 pub(crate) const LANCE: u8 = 0;
 pub(crate) const FLAK: u8 = 1;
@@ -18,6 +18,10 @@ pub(crate) fn ring_position(x: f32, y: f32, angle: f32, radius: f32) -> (f32, f3
 
 impl World {
     pub(crate) fn step_weapons(&mut self) {
+        if self.run_mode == RunMode::ZeroGun {
+            self.step_supercritical_halo();
+            return;
+        }
         let rate = 1.0 + 0.12 * self.loadout.rank_of(MOD_VELOCITY_COIL) as f32;
         self.weapon_fire_cd -= FIXED_DT;
         for cd in &mut self.weapon_cooldowns {
@@ -139,11 +143,16 @@ impl World {
         if fired {
             self.push_audio(AudioEventKind::WeaponFire, 0.0, Self::arena_pan(player.0));
         }
+        self.step_supercritical_halo();
+    }
+
+    fn step_supercritical_halo(&mut self) {
         if self.multiplier >= 25.0
             && self.loadout.has_evolution(EVO_SUPERCRITICAL_HALO)
             && self.tick % 6 == 0
         {
-            self.combat_area(player.0, player.1, 88.0, 7.0 * power, true, true);
+            let power = self.loadout.damage_multiplier(self.level);
+            self.combat_area(self.player_x, self.player_y, 88.0, 7.0 * power, true, true);
         }
     }
 
@@ -171,7 +180,7 @@ impl World {
             ttl,
             pierce,
         ) {
-            self.bullets.rebounds[i] = self.loadout.rank_of(MOD_KINETIC_REBOUND);
+            self.bullets.rebounds[i] = if self.has_contract(CONTRACT_MIRROR) { 2 } else { self.loadout.rank_of(MOD_KINETIC_REBOUND) };
         }
     }
 
@@ -395,6 +404,7 @@ impl World {
             ) {
                 self.shards.state[j] = 2;
                 self.shards.chain_fire_tick[j] = self.tick + 2 + u32::from(k / 4);
+                self.shards.snap_origin[j] = self.tick;
             }
         }
     }

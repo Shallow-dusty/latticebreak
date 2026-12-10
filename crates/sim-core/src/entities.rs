@@ -184,6 +184,7 @@ pub struct ShardPool {
     pub ttl: Vec<u32>,
     pub chain_fire_tick: Vec<u32>,
     pub chain_hop: Vec<u16>,
+    pub(crate) snap_origin: Vec<u32>,
     pub(crate) gold: Vec<bool>,
     pub state: Vec<u8>,
 }
@@ -200,6 +201,7 @@ impl ShardPool {
             ttl: vec![0; MAX_SHARDS],
             chain_fire_tick: vec![0; MAX_SHARDS],
             chain_hop: vec![0; MAX_SHARDS],
+            snap_origin: vec![0; MAX_SHARDS],
             gold: vec![false; MAX_SHARDS],
             state: vec![0; MAX_SHARDS],
         }
@@ -231,6 +233,7 @@ impl ShardPool {
         self.ttl[i] = SHARD_LIFETIME_TICKS;
         self.chain_fire_tick[i] = 0;
         self.chain_hop[i] = 0;
+        self.snap_origin[i] = 0;
         self.gold[i] = false;
         self.state[i] = 0;
         Some(i)
@@ -248,6 +251,7 @@ impl ShardPool {
             self.ttl[idx] = self.ttl[last];
             self.chain_fire_tick[idx] = self.chain_fire_tick[last];
             self.chain_hop[idx] = self.chain_hop[last];
+            self.snap_origin[idx] = self.snap_origin[last];
             self.gold[idx] = self.gold[last];
             self.state[idx] = self.state[last];
         }

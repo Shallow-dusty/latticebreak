@@ -26,6 +26,7 @@ use crate::director::WaveDirector;
 use crate::entities::{
     BulletPool, BulletTeam, EnemyKind, EnemyPool, ParticleRing, ShardPool, ENEMY_MARGIN,
 };
+use crate::fracture::{FractureState, WELL_CENTER};
 use crate::lattice::WarpingLattice;
 use crate::protocol::{
     AudioEvent, AudioEventKind, GamePhase, GpuInstance, HudSnapshot, InputFrame, UpgradeChoice,
@@ -60,7 +61,22 @@ pub(crate) fn monolith_warning_ticks(timer: f32) -> Option<i32> {
         .then_some(ticks - MONOLITH_WARNING_START)
 }
 
+#[repr(u32)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RunMode {
+    #[default]
+    Arcade = 0,
+    ZeroGun = 1,
+}
+
+fn reflect_inside(v: f32, max: f32) -> f32 {
+    (if v < 0.0 { -v } else if v > max { 2.0 * max - v } else { v }).clamp(0.0, max)
+}
+
 pub struct World {
+    pub run_mode: RunMode,
+    pub pull_energy: f32,
+    pub(crate) fracture: FractureState,
     pub seed: u64,
     pub tick: u32,
     pub phase: GamePhase,
@@ -87,7 +103,7 @@ pub struct World {
     pub(crate) stored_shards: u8,
     pub(crate) bullet_time: u8,
     pub(crate) graze_charge: u32,
-    levelup_resume: GamePhase,
+    pub(crate) levelup_resume: GamePhase,
     pub graze_counter: u32,
 
     // Juice / feel state
@@ -122,6 +138,9 @@ pub struct World {
 impl World {
     pub fn new(seed: u64, chassis: ChassisId) -> Self {
         let mut world = Self {
+            run_mode: RunMode::Arcade,
+            pull_energy: 1.0,
+            fracture: FractureState::default(),
             seed,
             tick: 0,
             phase: GamePhase::Playing,
@@ -153,7 +172,7 @@ impl World {
             chroma_aberration: 0.0,
             loadout: Loadout::new(chassis),
             director: WaveDirector::new(),
-            arena_events: ArenaEvents::new(),
+            arena_events: ArenaEvents::new(RunMode::Arcade),
             bounty_upgrades: 0,
             trail: Trail::default(),
             lattice: WarpingLattice::new(),
@@ -176,6 +195,10 @@ impl World {
     }
 
     pub fn reset(&mut self, seed: u64, chassis: ChassisId) {
+        self.run_mode = RunMode::Arcade;
+        self.fracture = FractureState { time_scale: 1.0, ..FractureState::default() };
+        self.pull_energy = 1.0;
+        self.upgrade_choices.fill(UpgradeChoice::default());
         self.seed = seed;
         self.tick = 0;
         self.phase = GamePhase::Playing;
@@ -207,7 +230,7 @@ impl World {
         self.chroma_aberration = 0.0;
 
         self.director.reset();
-        self.arena_events = ArenaEvents::new();
+        self.arena_events = ArenaEvents::new(self.run_mode);
         self.bounty_upgrades = 0;
         self.trail = Trail::default();
         self.lattice.reset();
@@ -222,6 +245,19 @@ impl World {
         pack_world_instances(self);
     }
 
+    /// Select a ruleset after reset, before advancing the run.
+    pub fn set_run_mode(&mut self, mode: RunMode) {
+        if self.tick != 0 {
+            return;
+        }
+        self.run_mode = mode;
+        self.loadout = Loadout::new(self.loadout.chassis);
+        if mode == RunMode::ZeroGun {
+            self.loadout.weapon_ranks.fill(0);
+        }
+        self.arena_events = ArenaEvents::new(mode);
+    }
+
     #[inline]
     pub fn push_audio(&mut self, kind: AudioEventKind, param0: f32, param1: f32) {
         if self.audio_event_len < MAX_AUDIO_EVENTS {
@@ -233,7 +269,7 @@ impl World {
             self.audio_event_len += 1;
         } else if matches!(
             kind,
-            AudioEventKind::GateShattered | AudioEventKind::BountyHarvested
+            AudioEventKind::GateShattered | AudioEventKind::BountyHarvested | AudioEventKind::LatticePull
         ) {
             self.audio_events[MAX_AUDIO_EVENTS - 1] = AudioEvent {
                 kind: kind as u32,
@@ -251,15 +287,24 @@ impl World {
         if self.phase != GamePhase::LevelUp {
             return;
         }
-        let idx = (slot as usize).min(2);
-        let item_id = self.upgrade_choices[idx].item_id;
-        if item_id != 0 {
-            self.loadout.apply_upgrade(item_id);
+        let Some(choice) = self.upgrade_choices.get(slot as usize).copied() else {
+            return;
+        };
+        let contract = self.upgrade_choices[0].kind == 3;
+        if contract {
+            if choice.kind != 3 || choice.item_id == 0 {
+                return;
+            }
+            self.debug_set_contract(choice.item_id);
+        } else if choice.item_id != 0 {
+            self.loadout.apply_upgrade(choice.item_id);
         }
         self.phase = self.levelup_resume;
         if self.bounty_upgrades > 0 {
             self.bounty_upgrades -= 1;
             self.grant_xp(self.xp_next);
+        } else if contract {
+            self.grant_xp(0.0);
         }
         self.sync_hud();
     }
@@ -282,7 +327,8 @@ impl World {
     pub fn debug_jump_wave(&mut self, act: u32) {
         let new_tick = self.director.jump_to_act(act);
         self.tick = new_tick;
-        self.arena_events.jump(new_tick);
+        self.arena_events.jump(new_tick, self.run_mode);
+        self.fracture.volley_clock = (new_tick % 30) as f32;
         self.trail = Trail::default();
         // Scale player level realistically for Act jump testing
         let target_lvl = match act {
@@ -294,7 +340,7 @@ impl World {
         while self.level < target_lvl {
             self.level += 1;
             self.xp_next = xp_for_level(self.level);
-            let choices = self.loadout.roll_choices(&mut self.rng);
+            let choices = self.loadout.roll_choices_for_mode(&mut self.rng, self.run_mode == RunMode::ZeroGun);
             self.loadout.apply_upgrade(choices[0].item_id);
         }
         self.sync_hud();
@@ -365,13 +411,20 @@ impl World {
         }
 
         // 1. Spawn scheduled waves before indexing; keep enemy indices stable through AI steering.
+        let previous_act = self.director.act;
         self.director.step(
             self.tick,
             self.phase == GamePhase::Endless,
+            // Physics kills arrive in bursts; leave breathing room between packs without guns.
+            if self.run_mode == RunMode::ZeroGun { 0.60 } else { 1.0 },
             &mut self.enemies,
             &mut self.rng,
         );
+        if self.director.act != previous_act && matches!(self.director.act, 2..=4) {
+            self.offer_contract();
+        }
         self.opening_calibration();
+        self.spawn_drifting_cluster();
         self.enemy_hash
             .rebuild(&self.enemies.x, &self.enemies.y, self.enemies.len);
         self.shard_hash
@@ -380,8 +433,9 @@ impl World {
         // 2. Player movement & Phase-Snap Dash
         let from = (self.player_x, self.player_y);
         self.spawn_arena_events();
-        self.step_player(input);
-        self.cross_gates(from);
+        let snap_from = self.step_player(input);
+        self.cross_gates(from, snap_from);
+        self.step_fracture(input);
         if pack_render {
             self.trail.record(
                 self.tick,
@@ -467,7 +521,7 @@ impl World {
         }
     }
 
-    fn step_player(&mut self, input: InputFrame) {
+    fn step_player(&mut self, input: InputFrame) -> Option<(f32, f32)> {
         let mut mx = input.move_x;
         let mut my = input.move_y;
         let mlen = (mx * mx + my * my).sqrt();
@@ -504,6 +558,8 @@ impl World {
             self.player_x = (self.player_x + dir_x * PLAYER_SNAP_DIST).clamp(24.0, ARENA_W - 24.0);
             self.player_y = (self.player_y + dir_y * PLAYER_SNAP_DIST).clamp(24.0, ARENA_H - 24.0);
             self.player_iframes = PLAYER_SNAP_IFRAMES;
+            self.fracture.last_snap = self.tick;
+            self.fracture.snap_chain = 0;
             self.snap_cooldown = self.loadout.snap_cooldown_ticks();
 
             // Ignite volatile shards at both midpoint and arrival point!
@@ -565,7 +621,9 @@ impl World {
                 ignited as f32,
                 Self::arena_pan(mid_x),
             );
+            return Some((prev_x, prev_y));
         }
+        None
     }
 
     fn step_shards_and_chains(&mut self) {
@@ -574,6 +632,9 @@ impl World {
         let absorb_r2 = self.loadout.absorb_radius().powi(2);
         let tether_r = self.loadout.tether_radius();
         let mut armed_count = 0u32;
+        let glass = self.has_contract(CONTRACT_GLASS);
+        let well = self.has_contract(CONTRACT_WELL);
+        let (pull_radius, pull_force) = self.pull_tuning();
 
         // Update shard drift, TTL, Orbit Absorb, and visual armed flag
         let mut i = 0;
@@ -587,6 +648,7 @@ impl World {
                 continue;
             }
             self.shards.ttl[i] -= 1;
+            self.steer_shard(i, well, pull_radius, pull_force);
             self.shards.x[i] =
                 (self.shards.x[i] + self.shards.vx[i] * FIXED_DT).clamp(16.0, ARENA_W - 16.0);
             self.shards.y[i] =
@@ -599,7 +661,7 @@ impl World {
             let d2 = dx * dx + dy * dy;
 
             // Orbit pull & absorb
-            if d2 < absorb_r2 {
+            if !glass && d2 < absorb_r2 {
                 let d = d2.sqrt().max(1.0);
                 if d < 18.0 {
                     let xp_val = self.shards.xp_value[i];
@@ -609,7 +671,7 @@ impl World {
                     if self.loadout.has_evolution(EVO_EVENT_HORIZON) {
                         self.stored_shards = self.stored_shards.saturating_add(1).min(24);
                     }
-                    self.score = self.score.saturating_add((10.0 * self.multiplier) as u32);
+                    self.add_score(10.0 * self.multiplier);
                     self.push_audio(AudioEventKind::ShardAbsorb, self.multiplier, 0.3);
                     continue;
                 } else {
@@ -638,7 +700,7 @@ impl World {
         // Rebuild shard hash right before chain wavefront step so queries are exact
         self.shard_hash
             .rebuild(&self.shards.x, &self.shards.y, self.shards.len);
-        let hop_r = self.loadout.chain_hop_radius();
+        let hop_r = self.chain_hop_radius();
         self.chain
             .step(self.tick, hop_r, &mut self.shards, &self.shard_hash);
 
@@ -647,6 +709,13 @@ impl World {
             let base_chain_dmg = self.loadout.chain_damage(self.level, self.multiplier);
             let blast_r = hop_r * 1.05;
             let blast_r2 = blast_r * blast_r;
+            if glass {
+                let count = self.chain.current_chain_total;
+                let milestones = count / 10 - (count - fired_len as u32) / 10;
+                if milestones > 0 {
+                    self.charge_graze_shield(6 * milestones);
+                }
+            }
 
             // Process each detonated shard (capped strictly at 64/tick!)
             for ev_idx in 0..fired_len {
@@ -654,11 +723,21 @@ impl World {
                 // A long wave preserves its reach and rewards, but the distant tail loses impact.
                 let chain_damage = base_chain_dmg / (1.0 + 0.14 * ev.hop as f32);
                 // Chain detonated shards still award 125% Hyper-XP + score!
-                self.grant_xp(ev.xp_value * 1.25);
+                if !glass || ev.snap_origin != 0 {
+                    self.grant_xp(ev.xp_value * 1.25 * if glass { 1.75 } else { 1.0 });
+                }
                 self.add_overclock(0.14);
-                self.score = self
-                    .score
-                    .saturating_add((25.0 * self.multiplier * (1.0 + ev.hop as f32 * 0.15)) as u32);
+                self.add_score(25.0 * self.multiplier * (1.0 + ev.hop as f32 * 0.15));
+
+                if self.loadout.chassis == ChassisId::GlassEdge
+                    && ev.snap_origin != 0 && ev.snap_origin == self.fracture.last_snap
+                    && self.fracture.snap_chain < 4
+                {
+                    self.fracture.snap_chain += 1;
+                    if self.fracture.snap_chain == 4 {
+                        self.snap_cooldown = 0;
+                    }
+                }
 
                 if fired_len >= 10 && ev_idx == 0 && self.loadout.rank_of(MOD_IMPLOSION_CORE) > 0 {
                     self.pull_enemies(ev.x, ev.y, 180.0, 170.0);
@@ -692,7 +771,7 @@ impl World {
                         let dy = self.bullets.y[bi] - ev.y;
                         if dx * dx + dy * dy <= blast_r2 {
                             self.bullets.swap_remove(bi);
-                            self.score = self.score.saturating_add(50);
+                            self.add_score(50.0);
                             continue;
                         }
                     }
@@ -766,6 +845,9 @@ impl World {
             0
         };
         let ricochet = self.loadout.has_evolution(EVO_RICOCHET_STORM);
+        let mirror = self.has_contract(CONTRACT_MIRROR);
+        let well = self.has_contract(CONTRACT_WELL);
+        let (pull_radius, pull_force) = self.pull_tuning();
         while i < self.bullets.len {
             let kind = self.bullets.kind[i];
             if self.bullets.ttl[i] == 0 {
@@ -803,19 +885,32 @@ impl World {
             } else {
                 1.0
             };
+            let slow = if friendly { slow } else {
+                let scale = self.fracture.time_scale;
+                if self.fracture.pull_hold_ticks > 0 {
+                    self.bend_bullet(i, self.fracture.pull_anchor, 220.0 * pull_radius / 250.0, 0.16 * pull_force * scale);
+                }
+                if well {
+                    self.bend_bullet(i, WELL_CENTER, 225.0, 0.035 * scale);
+                }
+                slow * scale
+            };
             self.bullets.x[i] += self.bullets.vx[i] * FIXED_DT * slow;
             self.bullets.y[i] += self.bullets.vy[i] * FIXED_DT * slow;
             let mut bx = self.bullets.x[i];
             let mut by = self.bullets.y[i];
             let wall_x = !(0.0..=ARENA_W).contains(&bx);
             let wall_y = !(0.0..=ARENA_H).contains(&by);
-            if friendly && (wall_x || wall_y) && self.bullets.rebounds[i] > 0 {
+            if (friendly || mirror) && (wall_x || wall_y) && self.bullets.rebounds[i] > 0 {
                 self.bullets.rebounds[i] -= 1;
+                if friendly && mirror {
+                    self.bullets.dmg[i] *= 1.25;
+                }
                 let boost = if kind == FLAK && ricochet { 1.4 } else { 1.0 };
                 self.bullets.vx[i] *= if wall_x { -boost } else { boost };
                 self.bullets.vy[i] *= if wall_y { -boost } else { boost };
-                bx = bx.clamp(0.0, ARENA_W);
-                by = by.clamp(0.0, ARENA_H);
+                bx = if mirror { reflect_inside(bx, ARENA_W) } else { bx.clamp(0.0, ARENA_W) };
+                by = if mirror { reflect_inside(by, ARENA_H) } else { by.clamp(0.0, ARENA_H) };
                 self.bullets.x[i] = bx;
                 self.bullets.y[i] = by;
             } else if bx < -20.0 || bx > ARENA_W + 20.0 || by < -20.0 || by > ARENA_H + 20.0 {
@@ -911,19 +1006,7 @@ impl World {
                     self.graze_counter += 1;
                     self.snap_cooldown = self.snap_cooldown.saturating_sub(9);
                     self.add_overclock(0.2);
-                    let mirror = self.loadout.rank_of(MOD_MIRROR_AEGIS);
-                    if mirror > 0 || self.loadout.has_evolution(EVO_AEGIS_NOVA) {
-                        self.graze_charge += 1;
-                        let goal = if self.loadout.has_evolution(EVO_AEGIS_NOVA) {
-                            20
-                        } else {
-                            30 - 3 * mirror as u32
-                        };
-                        if self.graze_charge >= goal {
-                            self.graze_charge = 0;
-                            self.hp = (self.hp + 1).min(self.max_hp);
-                        }
-                    }
+                    self.charge_graze_shield(1);
                     self.push_audio(AudioEventKind::PlayerGraze, self.graze_counter as f32, 0.5);
                 }
             }
@@ -931,10 +1014,28 @@ impl World {
         }
     }
 
+    fn charge_graze_shield(&mut self, charge: u32) {
+        let aegis = u32::from(self.loadout.rank_of(MOD_MIRROR_AEGIS));
+        let evolved = self.loadout.has_evolution(EVO_AEGIS_NOVA);
+        let goal = if evolved { 20 } else { 30 - 3 * aegis };
+        if aegis > 0 || evolved || self.has_contract(CONTRACT_GLASS) {
+            let total = self.graze_charge + charge;
+            self.hp = (self.hp + total / goal).min(self.max_hp);
+            self.graze_charge = total % goal;
+        }
+    }
+
     fn step_enemies(&mut self) {
         // Steering reads a stable enemy hash; movement and swap-removal happen after all queries.
         let count = self.enemies.len;
         let mut stolen_shards = false;
+        let (pull_radius, pull_force) = self.pull_tuning();
+        let volley_step = if self.has_contract(CONTRACT_TIME) && self.fracture.moving { 1.15 } else { 1.0 };
+        self.fracture.volley_clock += volley_step;
+        let spiral_volley = self.fracture.volley_clock >= 30.0;
+        if spiral_volley {
+            self.fracture.volley_clock -= 30.0;
+        }
 
         for i in 0..count {
             if self.enemies.hp[i] <= 0.0 {
@@ -947,17 +1048,28 @@ impl World {
             let inv_dist = 1.0 / dist.max(1.0);
             let toward = (dx * inv_dist, dy * inv_dist);
 
-            let (vx, vy) = match EnemyKind::from_u8(self.enemies.kind[i]) {
+            let kind = EnemyKind::from_u8(self.enemies.kind[i]);
+            let (mut vx, mut vy) = match kind {
                 EnemyKind::SwarmDrifter => self.drifter_velocity(i, toward),
                 EnemyKind::HexOrbiter => self.step_orbiter(i, dist, dy.atan2(dx)),
                 EnemyKind::PrismSplitter => (toward.0 * 78.0, toward.1 * 78.0),
                 EnemyKind::BeamLancer => self.step_lancer(i, dist, toward),
                 EnemyKind::ShardSiphon => self.step_siphon(i, toward, &mut stolen_shards),
                 EnemyKind::MidBossHexWeaver => self.step_hex_weaver(i, toward),
-                EnemyKind::FinalBossMonolith => self.step_monolith(i, toward),
+                EnemyKind::FinalBossMonolith => self.step_monolith(i, toward, spiral_volley),
             };
-            self.enemies.vx[i] = vx;
-            self.enemies.vy[i] = vy;
+            if self.fracture.pull_hold_ticks > 0 && matches!(kind, EnemyKind::SwarmDrifter | EnemyKind::HexOrbiter | EnemyKind::PrismSplitter) {
+                let (ax, ay) = self.fracture.pull_anchor;
+                let (dx, dy) = (ax - self.enemies.x[i], ay - self.enemies.y[i]);
+                let d = dx.hypot(dy);
+                if d < pull_radius {
+                    let gain = 115.0 * pull_force * (1.0 - d / pull_radius) / d.max(40.0);
+                    vx += dx * gain;
+                    vy += dy * gain;
+                }
+            }
+            self.enemies.vx[i] = vx * self.fracture.time_scale;
+            self.enemies.vy[i] = vy * self.fracture.time_scale;
             if vx != 0.0 || vy != 0.0 {
                 self.enemies.rot[i] = vy.atan2(vx);
             }
@@ -978,8 +1090,8 @@ impl World {
             if self.enemies.hp[i] <= 0.0 {
                 continue;
             }
-            let vx = self.enemies.vx[i] + self.enemies.kx[i];
-            let vy = self.enemies.vy[i] + self.enemies.ky[i];
+            let vx = self.enemies.vx[i] + self.enemies.kx[i] * self.fracture.time_scale;
+            let vy = self.enemies.vy[i] + self.enemies.ky[i] * self.fracture.time_scale;
             self.enemies.kx[i] *= 0.82;
             self.enemies.ky[i] *= 0.82;
             let x = self.enemies.x[i] + vx * FIXED_DT;
@@ -1076,7 +1188,7 @@ impl World {
 
     fn step_orbiter(&mut self, i: usize, dist: f32, aim: f32) -> (f32, f32) {
         let elapsed = self.advance_enemy_timer(i);
-        if self.enemies.ai_state[i] == 0 && elapsed >= 99 {
+        if self.enemies.ai_state[i] == 0 && elapsed >= self.enemy_fire_period(99 + ORBITER_CHARGE_TICKS) - ORBITER_CHARGE_TICKS {
             self.enemies.ai_state[i] = 1;
             self.set_enemy_timer(i, 0);
         } else if self.enemies.ai_state[i] == 1 && elapsed >= ORBITER_CHARGE_TICKS {
@@ -1228,7 +1340,7 @@ impl World {
     }
 
     fn step_hex_weaver(&mut self, i: usize, toward: (f32, f32)) -> (f32, f32) {
-        if self.advance_enemy_timer(i) >= 132 {
+        if self.advance_enemy_timer(i) >= self.enemy_fire_period(132) {
             let angle = self.tick as f32 * 0.023;
             if self.enemies.ai_state[i] == 0 {
                 self.enemy_ring(i, 8, angle, 140.0);
@@ -1243,7 +1355,7 @@ impl World {
         (toward.0 * 65.0, toward.1 * 65.0)
     }
 
-    fn step_monolith(&mut self, i: usize, toward: (f32, f32)) -> (f32, f32) {
+    fn step_monolith(&mut self, i: usize, toward: (f32, f32), spiral_volley: bool) -> (f32, f32) {
         let phase = if self.enemies.shield[i] > 0.0 {
             1
         } else if self.enemies.hp[i] > self.enemies.max_hp[i] * 0.45 {
@@ -1260,7 +1372,7 @@ impl World {
         let spin = self.tick as f32 * 0.025;
         match phase {
             1 => {
-                if elapsed >= 126 {
+                if elapsed >= self.enemy_fire_period(126) {
                     self.enemy_ring(i, 12, spin, 175.0);
                     self.set_enemy_timer(i, 0);
                 }
@@ -1289,7 +1401,7 @@ impl World {
             }
             _ => {
                 // Counter-rotating rings build two spiral arms as the volleys spread.
-                if self.tick % 30 == 0 {
+                if spiral_volley {
                     self.enemy_ring(i, 6, spin, 185.0);
                     self.enemy_ring(i, 6, -spin + FRAC_PI_8, 235.0);
                 }
@@ -1331,9 +1443,10 @@ impl World {
     }
 
     fn enemy_ring(&mut self, i: usize, count: u32, angle: f32, speed: f32) {
+        let mirror = self.has_contract(CONTRACT_MIRROR);
         for k in 0..count {
             let (sin, cos) = (angle + k as f32 * TAU / count as f32).sin_cos();
-            self.bullets.spawn(
+            if let Some(b) = self.bullets.spawn(
                 BulletTeam::Enemy,
                 3,
                 self.enemies.x[i],
@@ -1344,7 +1457,9 @@ impl World {
                 4.5,
                 240,
                 1,
-            );
+            ) {
+                self.bullets.rebounds[b] = u8::from(mirror);
+            }
         }
     }
 
@@ -1426,6 +1541,7 @@ impl World {
             self.phase = GamePhase::Victory;
             self.push_audio(AudioEventKind::BossBreak, 2.0, 1.0);
         } else if kind == EnemyKind::MidBossHexWeaver
+            && !self.has_contract(CONTRACT_GLASS)
             && !matches!(self.phase, GamePhase::Victory | GamePhase::GameOver)
         {
             // Award a full level directly. If a chain already opened a choice this tick,
@@ -1461,11 +1577,14 @@ impl World {
 
     pub(crate) fn grant_xp(&mut self, amount: f32) {
         self.xp += amount;
+        if self.phase == GamePhase::LevelUp && self.upgrade_choices[0].kind == 3 {
+            return; // Bank XP without replacing the Act choice.
+        }
         if self.xp >= self.xp_next {
             self.xp -= self.xp_next;
             self.level += 1;
             self.xp_next = xp_for_level(self.level);
-            self.upgrade_choices = self.loadout.roll_choices(&mut self.rng);
+            self.upgrade_choices = self.loadout.roll_choices_for_mode(&mut self.rng, self.run_mode == RunMode::ZeroGun);
             if matches!(self.phase, GamePhase::Playing | GamePhase::Endless) {
                 self.levelup_resume = self.phase;
             }
@@ -1554,6 +1673,9 @@ impl World {
                 return false;
             }
         }
+        if ![self.pull_energy, self.fracture.time_scale, self.fracture.pull_anchor.0, self.fracture.pull_anchor.1].into_iter().all(f32::is_finite) {
+            return false;
+        }
         let e = &self.enemies;
         let s = &self.shards;
         let b = &self.bullets;
@@ -1591,6 +1713,15 @@ impl World {
             *acc = acc.wrapping_mul(0x1000_0000_01b3);
         };
         mix(&mut h, self.tick as u64);
+        mix(&mut h, self.run_mode as u64);
+        mix(&mut h, self.contract_bits() as u64);
+        mix(&mut h, self.fracture.pull_hold_ticks as u64);
+        mix(&mut h, self.fracture.last_snap as u64);
+        mix(&mut h, self.fracture.snap_chain as u64);
+        mix(&mut h, self.fracture.pull_exhausted as u64);
+        for v in [self.pull_energy, self.fracture.pull_anchor.0, self.fracture.pull_anchor.1, self.fracture.time_scale, self.fracture.volley_clock] {
+            mix(&mut h, v.to_bits() as u64);
+        }
         mix(&mut h, self.score as u64);
         mix(&mut h, self.level as u64);
         mix(&mut h, self.hp as u64);
@@ -1660,12 +1791,14 @@ impl World {
                 mix(&mut h, value.to_bits() as u64);
             }
             mix(&mut h, self.bullets.kind[i] as u64);
+            mix(&mut h, self.bullets.rebounds[i] as u64);
             mix(&mut h, self.bullets.ttl[i] as u64);
         }
         for i in 0..self.shards.len {
             mix(&mut h, self.shards.x[i].to_bits() as u64);
             mix(&mut h, self.shards.y[i].to_bits() as u64);
             mix(&mut h, self.shards.chain_fire_tick[i] as u64);
+            mix(&mut h, self.shards.snap_origin[i] as u64);
         }
         h
     }

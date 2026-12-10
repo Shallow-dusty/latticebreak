@@ -7,6 +7,7 @@ pub mod chain;
 mod combat;
 pub mod config;
 pub mod director;
+mod fracture;
 pub mod entities;
 pub mod lattice;
 pub mod protocol;
@@ -750,6 +751,7 @@ mod tests {
             .spawn(EnemyKind::BeamLancer, 500.0, 500.0, 10.0, 0.0, 13.0)
             .unwrap();
         w.enemies.ai_state[0] = 1;
+        w.debug_set_contract(crate::builds::CONTRACT_MIRROR);
         w.enemies
             .spawn(
                 EnemyKind::FinalBossMonolith,
@@ -771,6 +773,9 @@ mod tests {
                 .count(),
             96
         );
+        assert_eq!(instances.iter().filter(|g| {
+            g.shape_flags >> 16 == 1 && g.shape_flags & 255 == ShapeId::MirrorEdge as u32
+        }).count(), 4);
         assert!(instances.iter().any(|g| {
             g.shape_flags >> 16 == 2 && g.shape_flags & 255 == ShapeId::Chevron as u32
         }));
@@ -1131,10 +1136,247 @@ mod tests {
     }
 
     #[test]
+    fn lattice_pull_herds_shards_and_bends_bullets() {
+        use crate::protocol::{AudioEventKind, INPUT_MANUAL_AIM, INPUT_PULL};
+        let mut w = combat_test_world();
+        let (ax, ay) = (1240.0, 540.0);
+        for (x, y) in [(ax + 220.0, ay), (ax, ay - 230.0), (ax + 170.0, ay + 150.0)] {
+            w.shards.spawn(x, y, 0.0, 0.0, 1.0).unwrap();
+        }
+        w.bullets.spawn(BulletTeam::Enemy, 3, ax - 75.0, ay + 110.0, 150.0, 0.0, 1.0, 4.0, 180, 1).unwrap();
+        let hold = InputFrame { aim_x: ax, aim_y: ay, flags: INPUT_PULL | INPUT_MANUAL_AIM, ..Default::default() };
+        let grid_before = w.lattice.gpu_line_verts.clone();
+        w.step(hold, true);
+        assert!(w.bullets.vy[0] < -5.0);
+        assert!((w.bullets.vx[0].hypot(w.bullets.vy[0]) - 150.0).abs() < 0.01);
+        assert_ne!(w.lattice.gpu_line_verts, grid_before);
+        assert_eq!(w.gpu_instances[..w.gpu_instance_len].iter().filter(|inst| {
+            inst.shape_flags >> 16 == 2 && inst.shape_flags & crate::protocol::FLAG_FRACTURE != 0
+        }).count(), 3);
+        for _ in 1..60 {
+            w.step(hold, false);
+        }
+        for i in 0..3 {
+            assert!((w.shards.x[i] - ax).hypot(w.shards.y[i] - ay) < 10.0);
+        }
+        assert!(w.pull_energy < 0.65);
+        w.step(InputFrame::default(), false);
+        assert!(w.audio_events[..w.audio_event_len].iter().any(|e| e.kind == AudioEventKind::LatticePull as u32));
+        for _ in 0..96 { w.step(InputFrame::default(), false); }
+        assert_eq!(w.pull_energy, 1.0);
+        w.step(InputFrame { aim_x: 1920.0, ..hold }, false);
+        assert!((w.fracture.pull_anchor.0 - w.player_x).hypot(w.fracture.pull_anchor.1 - w.player_y) <= 320.01);
+
+        let mut aether = World::new(42, ChassisId::AetherVortex);
+        aether.weapon_fire_cd = f32::INFINITY;
+        let e = aether.enemies.spawn(EnemyKind::PrismSplitter, 1400.0, ay, 100.0, 0.0, 16.0).unwrap();
+        aether.shards.spawn(1430.0, ay, -400.0, 0.0, 1.0).unwrap();
+        for _ in 0..3 { aether.step(hold, false); }
+        assert!(aether.enemies.hp[e] < 100.0);
+        assert!(aether.pull_energy > 1.0 - 0.95 * 3.0 / 144.0);
+        assert_eq!(aether.pull_tuning(), (350.0, 1.55));
+    }
+
+    #[test]
+    fn fracture_contracts_trigger_at_act_transitions_and_apply_rules() {
+        use crate::arena_events::Gate;
+        use crate::builds::{CONTRACT_GLASS, CONTRACT_MIRROR, CONTRACT_TIME, CONTRACT_WELL};
+        use crate::protocol::INPUT_SNAP;
+
+        let mut w = combat_test_world();
+        for act in 2..=4 {
+            let previous_bits = w.contract_bits();
+            w.tick = (act - 1) * 7200 - 1;
+            w.step(InputFrame::default(), false);
+            assert_eq!((w.hud.act, w.phase), (act, GamePhase::LevelUp));
+            let [a, b, empty] = w.upgrade_choices;
+            assert_eq!((a.kind, b.kind, empty.item_id), (3, 3, 0));
+            assert_ne!(a.item_id, b.item_id);
+            for id in [a.item_id, b.item_id] {
+                assert!((301..=304).contains(&id));
+                assert_eq!(previous_bits & (1 << (id - 301)), 0);
+            }
+            w.choose_upgrade(2);
+            assert_eq!(w.phase, GamePhase::LevelUp);
+            if act == 2 {
+                w.grant_xp(w.xp_next);
+                assert_eq!(w.upgrade_choices[0].item_id, a.item_id);
+            }
+            w.choose_upgrade(0);
+            assert_eq!(w.contract_bits(), previous_bits | (1 << (a.item_id - 301)));
+            if act == 2 {
+                assert_eq!(w.phase, GamePhase::LevelUp);
+                assert_ne!(w.upgrade_choices[0].kind, 3);
+                w.choose_upgrade(0);
+            }
+            assert_eq!(w.phase, GamePhase::Playing);
+        }
+
+        let mut time = combat_test_world();
+        time.debug_set_contract(CONTRACT_TIME);
+        let e = time.enemies.spawn(EnemyKind::SwarmDrifter, 400.0, 540.0, 200.0, 0.0, 12.0).unwrap();
+        time.bullets.spawn(BulletTeam::Enemy, 3, 600.0, 150.0, 120.0, 0.0, 1.0, 4.0, 180, 1).unwrap();
+        for _ in 0..45 { time.step(InputFrame::default(), false); }
+        assert!((time.enemies.vx[e] / 135.0 - 0.32).abs() < 0.001);
+        let old_x = time.bullets.x[0];
+        time.step(InputFrame::default(), false);
+        assert!((time.bullets.x[0] - old_x - 0.64).abs() < 0.002);
+        time.step(InputFrame { move_x: 1.0, ..Default::default() }, false);
+        assert!(time.fracture.time_scale > 0.32);
+        assert_eq!(time.enemy_fire_period(115), 100);
+
+        let mut mirror = combat_test_world();
+        mirror.bullets.spawn(BulletTeam::Player, 0, 2.0, 200.0, -300.0, 0.0, 32.0, 4.0, 160, 1).unwrap();
+        mirror.bullets.spawn(BulletTeam::Enemy, 3, 2.0, 230.0, -300.0, 0.0, 1.0, 4.0, 160, 1).unwrap();
+        mirror.debug_set_contract(CONTRACT_MIRROR);
+        mirror.step(InputFrame::default(), false);
+        assert_eq!((&mirror.bullets.rebounds[..2], &mirror.bullets.vx[..2]), (&[1, 0][..], &[300.0, 300.0][..]));
+        assert_eq!(mirror.bullets.dmg[0], 40.0);
+        mirror.bullets.x[..2].fill(1919.0);
+        mirror.step(InputFrame::default(), false);
+        assert_eq!(mirror.bullets.rebounds[0], 0);
+        assert_eq!(mirror.bullets.dmg[0], 50.0);
+        assert_eq!(mirror.bullets.vx[0], -300.0);
+        mirror.bullets.x[0] = 1.0;
+        for _ in 0..6 { mirror.step(InputFrame::default(), false); }
+        assert_eq!(mirror.bullets.len, 0);
+
+        let mut well = combat_test_world();
+        well.debug_set_contract(CONTRACT_WELL);
+        let s = well.shards.spawn(200.0, 400.0, 0.0, 0.0, 1.0).unwrap();
+        well.step(InputFrame::default(), true);
+        assert!(well.shards.x[s] > 200.0 && well.shards.y[s] > 400.0);
+        assert_eq!(well.chain_hop_radius(), well.loadout.chain_hop_radius() * 1.22);
+        well.add_score(100.0);
+        assert_eq!(well.score, 135);
+
+        let mut glass = combat_test_world();
+        glass.debug_set_contract(CONTRACT_GLASS);
+        glass.xp_next = 1000.0;
+        glass.shards.spawn(glass.player_x, glass.player_y, 0.0, 0.0, 4.0).unwrap();
+        glass.step(InputFrame::default(), false);
+        assert_eq!((glass.xp, glass.shards.len), (0.0, 1));
+        glass.shards.clear();
+        queue_shard(&mut glass, 500.0, 500.0, 4.0, 2);
+        glass.step(InputFrame::default(), false);
+        assert_eq!(glass.xp, 0.0, "non-Snap ignition is not a Glass XP source");
+        for i in 0..10 {
+            glass.shards.spawn(1110.0, 500.0 + i as f32, 0.0, 0.0, 1.0).unwrap();
+        }
+        glass.step(InputFrame { move_x: 1.0, flags: INPUT_SNAP, ..Default::default() }, false);
+        assert_eq!((glass.xp, glass.graze_charge), (21.875, 6));
+        glass.arena_events.gates[0] = Gate { x: glass.player_x + 26.0, y: glass.player_y, angle: core::f32::consts::FRAC_PI_2, expires: 300 };
+        glass.step(InputFrame { move_x: 1.0, ..Default::default() }, false);
+        assert!((glass.xp - (21.875 + 14.0 * 2.8 * 1.75)).abs() < 0.001);
+        assert_eq!(glass.shards.gold[..glass.shards.len].iter().filter(|&&g| g).count(), 28);
+    }
+
+    #[test]
+    fn glass_edge_resets_snap_on_chain_and_gate() {
+        use crate::arena_events::Gate;
+        use crate::protocol::INPUT_SNAP;
+        let mut w = World::new(42, ChassisId::GlassEdge);
+        let snap = InputFrame { move_x: 1.0, flags: INPUT_SNAP, ..Default::default() };
+        for (x, y) in [(1300.0, 540.0), (1380.0, 537.0), (1380.0, 540.0), (1380.0, 543.0)] {
+            w.shards.spawn(x, y, 0.0, 0.0, 1.0).unwrap();
+        }
+        w.step(snap, false);
+        assert_eq!(w.chain.current_chain_total, 1);
+        assert!(w.snap_cooldown > 0, "a single seed does not refund the cooldown");
+        w.step(InputFrame::default(), false);
+        assert!(w.snap_cooldown > 0);
+        w.step(InputFrame::default(), false);
+        assert_eq!((w.chain.current_chain_total, w.snap_cooldown), (4, 0));
+
+        w.arena_events.gates[0] = Gate { x: 1250.0, y: 540.0, angle: core::f32::consts::FRAC_PI_2, expires: 300 };
+        w.step(snap, false);
+        assert_eq!(w.arena_events.gates[0].expires, 0);
+        assert_eq!(w.snap_cooldown, 0);
+
+        let mut unrelated = World::new(42, ChassisId::GlassEdge);
+        for _ in 0..4 { queue_shard(&mut unrelated, 500.0, 500.0, 0.0, 1); }
+        unrelated.step(snap, false);
+        assert!(unrelated.snap_cooldown > 0, "a different ignition cannot refund this Snap");
+        unrelated.arena_events.gates[0] = Gate { x: unrelated.player_x + 26.0, y: unrelated.player_y, angle: core::f32::consts::FRAC_PI_2, expires: 300 };
+        unrelated.step(InputFrame { move_x: 1.0, ..Default::default() }, false);
+        assert_eq!(unrelated.arena_events.gates[0].expires, 0);
+        assert!(unrelated.snap_cooldown > 0, "walking through a gate is not a Snap reset");
+    }
+
+    #[test]
+    fn zero_gun_mode_fires_zero_bullets_and_accelerates_gates() {
+        use crate::protocol::AudioEventKind;
+        use crate::world::RunMode;
+
+        let mut w = World::new(20261209, ChassisId::Vectra01);
+        w.set_run_mode(RunMode::ZeroGun);
+        w.disable_visuals();
+        assert_eq!(w.loadout.weapon_ranks, [0; 5]);
+        let mut peak_gates = 0;
+        let mut last_spawn = 0;
+        // Keep the player stationary through the first three spawns, then use the bot
+        // for the rest of the full run, which exercises choices and combat under load.
+        for _ in 0..crate::config::RUN_DURATION_TICKS + 4800 {
+            if matches!(w.phase, GamePhase::Victory | GamePhase::GameOver) { break; }
+            if w.tick == 3000 { w.bot_profile = BotProfile::Skilled; }
+            if w.phase == GamePhase::LevelUp {
+                assert!(w.upgrade_choices.iter().all(|c| !matches!(c.item_id, 1..=5 | 101 | 105 | 113 | 114 | 201..=205)));
+                w.choose_upgrade(0);
+            }
+            let tick = w.tick;
+            // Isolate the no-fire contract over the full timeline; survival is tested separately.
+            w.player_iframes = 60;
+            w.step(InputFrame::default(), false);
+            assert!(!w.bullets.team[..w.bullets.len].contains(&(BulletTeam::Player as u8)));
+            assert!(!w.audio_events[..w.audio_event_len].iter().any(|e| e.kind == AudioEventKind::WeaponFire as u32));
+            if w.tick == tick { continue; }
+            if w.tick == 300 {
+                assert!((5..=7).contains(&w.shards.len), "natural cluster at 5s");
+            }
+            if w.tick == 479 { assert_eq!(w.arena_event_bits() & 1, 0); }
+            let live = w.arena_events.gates.iter().filter(|g| g.expires > w.tick).count();
+            if w.tick == 480 { assert_eq!(live, 1); }
+            peak_gates = peak_gates.max(live);
+            if w.arena_events.gates.iter().any(|g| g.expires == w.tick + 48 * 60) {
+                if last_spawn != 0 {
+                    assert!((16 * 60..=20 * 60).contains(&(w.tick - last_spawn)));
+                }
+                last_spawn = w.tick;
+            }
+        }
+        assert!(w.phase == GamePhase::Victory || w.tick == crate::config::RUN_DURATION_TICKS);
+        assert_eq!(peak_gates, 3);
+        assert!(w.combat_state_is_finite());
+    }
+
+    #[test]
+    fn zero_gun_mode_survivable_with_skilled_bot() {
+        use crate::protocol::AudioEventKind;
+        use crate::world::RunMode;
+        for seed in [20261209, 20261210, 20261211] {
+            let mut w = World::new(seed, ChassisId::Vectra01);
+            w.set_run_mode(RunMode::ZeroGun);
+            w.disable_visuals();
+            w.bot_profile = BotProfile::Skilled;
+            let (mut gates, mut pull_ticks) = (0, 0);
+            while w.tick < 90 * 60 && w.phase != GamePhase::GameOver {
+                w.step(InputFrame::default(), false);
+                assert!(w.combat_state_is_finite());
+                gates += w.audio_events[..w.audio_event_len].iter().filter(|e| e.kind == AudioEventKind::GateShattered as u32).count();
+                pull_ticks += u32::from(w.fracture.pull_hold_ticks > 0);
+            }
+            assert!(w.tick >= 90 * 60 && w.hp > 0, "seed {seed}, lasted {} ticks", w.tick);
+            assert!(gates >= 1 && pull_ticks >= 15 && w.chain.max_chain_record >= 6,
+                "seed {seed}, gates {gates}, Pull ticks {pull_ticks}, max chain {}", w.chain.max_chain_record);
+        }
+    }
+
+    #[test]
     fn anomaly_bounty_core_grants_reward_on_kill() {
         use crate::arena_events::EVENT_LIFE;
         use crate::protocol::AudioEventKind;
         let mut w = combat_test_world();
+        w.director.act = 2; // This fixture starts inside Act II, not at its transition.
         w.tick = 165 * 60 - 1;
         w.step(InputFrame::default(), true);
         let first = w.arena_events.bounty.unwrap();
@@ -1145,6 +1387,7 @@ mod tests {
         assert!(w.arena_events.bounty.is_none());
         assert_eq!((w.shards.len, w.level, w.score), (0, 1, 0));
 
+        w.director.act = 3;
         w.tick = 300 * 60 - 1;
         w.step(InputFrame::default(), true);
         let b = w.arena_events.bounty.unwrap();

@@ -77,11 +77,12 @@ void main() {
   float s = sin(aPosRotScale.z);
   uint shape = aShapeFlags & 0xFFu;
 
-  // Give TelegraphBeam an elongated quad along +X
-  vec2 halfExt = (shape == 8u)
+  // Beams and mirror edges share an elongated quad along +X.
+  bool elongated = shape == 8u || shape == 9u;
+  vec2 halfExt = elongated
     ? vec2(aPosRotScale.w, 10.0)
     : vec2(aPosRotScale.w * 1.45);
-  vec2 offset = (shape == 8u)
+  vec2 offset = elongated
     ? vec2((aCorner.x * 0.5 + 0.5) * halfExt.x, aCorner.y * halfExt.y)
     : aCorner * halfExt;
 
@@ -91,7 +92,7 @@ void main() {
   ndc.y = -ndc.y;
   gl_Position = vec4(ndc, 0.0, 1.0);
 
-  vLocal = (shape == 8u) ? vec2(aCorner.x * 0.5 + 0.5, aCorner.y) : aCorner * 1.45;
+  vLocal = elongated ? vec2(aCorner.x * 0.5 + 0.5, aCorner.y) : aCorner * 1.45;
   vColor = vec4(
     float(aRgbaPacked & 0xFFu),
     float((aRgbaPacked >> 8u) & 0xFFu),
@@ -149,14 +150,29 @@ void main() {
   bool hollow    = (vFlags & 2u) != 0u;
   bool dashed    = (vFlags & 4u) != 0u;
   bool hitFlash  = (vFlags & 8u) != 0u;
+  bool fracture = (vFlags & 64u) != 0u;
   bool cutCrystal = (vFlags & 32u) != 0u;
   bool tacticalRing = vLayer == 2u && vShape == 7u && hollow;
 
+  if (vShape == 9u) {
+    float line = 1.0 - smoothstep(0.045, 0.19, abs(vLocal.y));
+    float sheen = 0.45 + 0.55 * pow(abs(cos(vLocal.x * 16.0)), 12.0);
+    vec3 mirror = mix(vColor.rgb, vec3(1.0, 0.85, 0.53), sheen * 0.63);
+    fragColor = vec4(mirror, line * (0.58 + 0.42 * sheen) * vColor.a);
+    return;
+  }
   if (vShape == 8u) {
     if (vLayer == 2u) {
       float x = vLocal.x;
       float y = abs(vLocal.y);
-      if (dashed) {
+      if (fracture) {
+        float strand = abs(vLocal.y - 0.22 * sin(x * 23.0 - vGlowAux.y));
+        float core = 1.0 - smoothstep(0.035, 0.19, strand);
+        float halo = 1.0 - smoothstep(0.08, 0.75, y);
+        float ends = smoothstep(0.0, 0.09, x) * (1.0 - smoothstep(0.91, 1.0, x));
+        fragColor = vec4(mix(vColor.rgb, vec3(0.72, 0.49, 1.0), x * 0.83) * (1.0 + core * 0.44),
+                         ends * (0.79 * core + 0.27 * halo) * vColor.a);
+      } else if (dashed) {
         float dash = step(0.27, fract(x * 4.0 + 0.30));
         float taper = 1.0 - smoothstep(0.8, 1.0, x);
         float line = 1.0 - smoothstep(0.06, 0.22, y);
@@ -223,11 +239,11 @@ void main() {
   else if (vShape == 5u) d = sdNeedle(vLocal);
   else if (vShape == 6u) d = sdOctagon(vLocal, 0.74);
   else if (vShape == 7u) {
-    float thick = (dashed || tacticalRing) ? max(vGlowAux.y, 0.012) : 0.032;
+    float thick = (dashed || tacticalRing || fracture) ? max(vGlowAux.y, 0.012) : 0.032;
     d = abs(sdCircle(vLocal, tacticalRing ? 1.0 : 0.92)) - thick;
-    if (dashed) {
+    if (dashed || fracture) {
       float ang = atan(vLocal.y, vLocal.x);
-      if (fract(ang * 5.09) < 0.48) discard;
+      if (fract(ang * (fracture ? 0.6366198 : 5.09)) < (fracture ? 0.24 : 0.48)) discard;
     }
   }
 
@@ -276,7 +292,7 @@ void main() {
   }
   vec3 hdr = col * (1.0 + vGlowAux.x * 0.55);
   // The scene target is RGBA8. Preserve hue instead of clipping every bright channel to white.
-  if ((vLayer == 2u && (vShape == 2u || vShape == 5u))
+  if (fracture || (vLayer == 2u && (vShape == 2u || vShape == 5u))
       || (vLayer == 3u && (vShape == 4u || vShape == 6u || cutCrystal))) {
     hdr /= max(1.0, max(hdr.r, max(hdr.g, hdr.b)));
   }

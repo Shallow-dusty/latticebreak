@@ -1,11 +1,11 @@
-import { CODEX } from "./codexData";
+import { CODEX, CONTRACTS } from "./codexData";
 import type { HudSnapshot, UpgradeChoice } from "../wasmBridge";
 
 const ACT_ROMAN = ["I", "II", "III", "IV", "∞"];
 const ONBOARDING_LIMIT = 45 * 60;
 const ONBOARDING_TEXT = {
   collect: "WASD MOVE · AIM TO SHOOT · DEFEAT FOES TO DROP CYAN SHARDS",
-  linked: "SHARDS LINKED — PRESS [SPACE] TO PHASE-SNAP & CHAIN-DETONATE",
+  linked: "RMB / SHIFT · HERD SHARDS   /   [SPACE] · PHASE-SNAP TO DETONATE",
   confirmed: "CHAIN DETONATION ARMED — CLEAR BULLETS & BUILD OVERCLOCK",
 };
 
@@ -27,6 +27,9 @@ export class HudController {
   private confirmUntil = -1;
   private eventUntil = -1;
   private lastLevel = -1;
+  private lastContractOffer = 0;
+  private contractBits = -1;
+  private zeroGun = false;
   private buildBits = -1;
   private arenaBits = -1;
   private lastTick = -1;
@@ -54,7 +57,7 @@ export class HudController {
     this.arenaBits = -1;
   }
 
-  updateDeck(h: HudSnapshot, demo: boolean, buildBits: number, arenaBits: number): void {
+  updateDeck(h: HudSnapshot, demo: boolean, zeroGun: boolean, buildBits: number, arenaBits: number, contractBits: number, pullEnergy: number): void {
     const flying = h.phase === 1 || h.phase === 5;
     if (!demo && h.tick < ONBOARDING_LIMIT && h.maxChainRecord >= 6 && this.confirmUntil < 0) {
       this.confirmUntil = h.tick + 120;
@@ -62,14 +65,18 @@ export class HudController {
     const stage = this.confirmUntil >= 0 ? "confirmed" : h.activeShards >= 5 ? "linked" : "collect";
     const expired = h.tick >= (this.confirmUntil >= 0 ? this.confirmUntil : ONBOARDING_LIMIT);
     this.hints.classList.toggle("dismissed", demo || !flying || expired);
-    if (this.hints.dataset.stage !== stage) {
+    if (this.hints.dataset.stage !== stage || this.zeroGun !== zeroGun) {
       this.hints.dataset.stage = stage;
-      this.hints.textContent = ONBOARDING_TEXT[stage];
+      this.hints.textContent = stage === "collect" && zeroGun
+        ? "RMB / SHIFT · PULL SHARDS TOGETHER   /   CROSS GATES TO SHATTER"
+        : ONBOARDING_TEXT[stage];
     }
-    if (this.buildBits !== buildBits) {
+    if (this.buildBits !== buildBits || this.contractBits !== contractBits || this.zeroGun !== zeroGun) {
       this.buildBits = buildBits;
+      this.contractBits = contractBits;
+      this.zeroGun = zeroGun;
       const names = ["LN","SW","AW","MT","FK"];
-      const build: string[] = [];
+      const build: string[] = zeroGun ? ['<span class="build-token physics">ZERO-GUN</span>'] : [];
       for (let i = 0; i < 5; i++) {
         const rank = (buildBits >>> (i * 3)) & 7;
         if (rank) build.push(`<span class="build-token" title="${CODEX[i+1].name} · Rank ${rank}">◇ ${names[i]} <b>${rank}</b></span>`);
@@ -77,8 +84,15 @@ export class HudController {
       for (let i = 0; i < 8; i++) {
         if (buildBits & (1 << (15 + i))) build.push(`<span class="build-token evo" title="${CODEX[201+i].name}">✦ ${String(i+1).padStart(2,"0")}</span>`);
       }
-      this.build.innerHTML = build.join("");
+      for (let i = 0; i < 4; i++) {
+        if (contractBits & (1 << i)) {
+          const c = CONTRACTS[301 + i];
+          build.push(`<span class="build-token contract-badge" title="${c.name}">${c.glyph} ${c.badge}</span>`);
+        }
+      }
+      this.build.innerHTML = '<span class="pull-readout">PULL <meter id="pull-charge" min="0" max="1" value="1" aria-label="Lattice Pull energy"></meter></span>' + build.join("");
     }
+    this.build.querySelector<HTMLMeterElement>("#pull-charge")!.value = pullEnergy;
     if (arenaBits !== this.arenaBits) {
       this.arenaBits = arenaBits;
       const parts: string[] = [];
@@ -188,18 +202,46 @@ export class HudController {
     const expired = h.tick > this.eventUntil && (this.chainTick < 0 || h.tick - this.chainTick > 68);
     this.banner.classList.toggle("hidden", expired || h.phase === 3 || h.phase === 4);
 
-    // Phase-change driven overlays (LevelUp=2, Victory=3, GameOver=4)
-    if (h.phase !== this.lastPhase || (h.phase === 2 && h.level !== this.lastLevel)) {
+    // Signing a contract can immediately open an XP choice without a phase change.
+    const contractOffer = choices[0]?.kind === 3 ? choices[0].itemId : 0;
+    if (h.phase !== this.lastPhase || (h.phase === 2 && (h.level !== this.lastLevel || contractOffer !== this.lastContractOffer))) {
+      this.lastContractOffer = contractOffer;
+      this.modalBody.classList.toggle("fracture-modal", contractOffer !== 0);
       this.lastPhase = h.phase;
       this.lastLevel = h.level;
       if (h.phase === 2) {
-        this.renderLevelUp(h.level, choices, onPickUpgrade, onCodex);
+        if (contractOffer) this.renderContract(h.act, choices, onPickUpgrade);
+        else this.renderLevelUp(h.level, choices, onPickUpgrade, onCodex);
       } else if (h.phase === 3 || h.phase === 4) {
         this.renderEndModal(h, onRestart, onEndless);
       } else {
         this.overlay.classList.add("hidden");
       }
     }
+  }
+
+  private renderContract(act: number, choices: UpgradeChoice[], onPick: (slot: number) => void): void {
+    this.overlay.classList.remove("hidden");
+    this.modalBody.innerHTML = `<div class="eyebrow fracture-kicker"><span>ACT ${ACT_ROMAN[act - 1]} / FRACTURE EVENT</span><span>PERMANENT LAW</span></div>
+      <h2>ACT FRACTURE CONTRACT</h2>
+      <div class="fracture-subtitle">// REWRITE ARENA RULES</div>
+      <div class="cards contract-grid" id="contract-grid"></div>`;
+    const grid = document.getElementById("contract-grid")!;
+    choices.forEach((choice, idx) => {
+      const entry = CONTRACTS[choice.itemId];
+      if (!entry || choice.kind !== 3) return;
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "card contract-card";
+      card.innerHTML = `<span class="contract-mark" aria-hidden="true">${entry.glyph}</span>
+        <span class="card-tag"><kbd>${idx + 1}</kbd> LAW / ${choice.itemId}</span>
+        <span class="card-title">${entry.name}</span>
+        <span class="contract-rule"><b>EFFECT</b>${entry.effect}</span>
+        <span class="contract-rule risk"><b>RISK</b>${entry.risk}</span>`;
+      card.onclick = () => onPick(idx);
+      grid.appendChild(card);
+    });
+    grid.querySelector("button")?.focus();
   }
 
   private renderLevelUp(

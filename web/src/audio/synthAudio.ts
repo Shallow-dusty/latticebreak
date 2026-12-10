@@ -151,6 +151,12 @@ export class SynthAudio {
         if (hop === 0) this.tone(sfx,"sine",78,28,[.25,.28,t],ev.param1);
         break;
       }
+      case 13: {
+        const stretch = Math.min(1.55, Math.max(1, ev.param0));
+        this.tone(sfx,"sine",65,134,[.31,.28,t],ev.param1);
+        this.tone(sfx,"triangle",236 * stretch,53,[.23,.14,t+.026],ev.param1,false,940);
+        break;
+      }
       case 7: this.tone(sfx,"sine",1420,1860,[.042,.095,t]); break;
       case 8: this.tone(sfx,"sawtooth",120,32,[.26,.36,t],0,false,1150); break;
       case 9:

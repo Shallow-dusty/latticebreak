@@ -23,6 +23,7 @@
 
 供开发窗口（GPT / Codex）在独立 `git worktree` 内按里程碑闭环自驱实施：
 
+- [M3：主动晶格引力操控、幕间法则契约、差异化底盘与 ZERO-GUN 无枪模式（已完工）](tasks/M3-gameplay-elevation.md)
 - [M2.5：0.2 秒可读性、前 20 秒顿悟体验与 Boss 压迫感（已完工）](tasks/M2.5-readability-and-first-minute.md)
 - [M2：商业级卖相、场内动态事件与动态电子脉冲（已完工）](tasks/M2-commercial-polish.md)
 - [M1：完整 8 分钟可玩 Demo（已完工）](tasks/M1-playable-demo.md)
@@ -33,6 +34,7 @@
 
 记录当时节点的调研、验收与实测数据；后续轮次追加独立日期文件，不修改历史记录：
 
+- [2026-12-10 M3 玩法升维（主动晶格引力、法则契约与无枪模式）验收记录](records/2026-12-10-m3-gameplay-elevation.md)
 - [2026-12-09 M2.5 可读性与前 20 秒体验精修验收记录](records/2026-12-09-m25-readability.md)
 - [2026-12-09 M2 商业打磨、场内动态事件与动态电子脉冲验收记录](records/2026-12-09-m2-commercial-polish.md)
 - [2026-12-09 M1 完整 8 分钟可玩 Demo 验收记录](records/2026-12-09-m1-playable-demo.md)

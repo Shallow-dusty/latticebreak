@@ -10,6 +10,21 @@ export interface CodexEntry {
   desc: string;
 }
 
+export const CONTRACTS: Record<number, { name: string; badge: string; glyph: string; effect: string; risk: string }> = {
+  301: { name: "Static Bullet-Time", badge: "TIME", glyph: "◈",
+    effect: "Stand still to slow foes and hostile shots to 32% speed.",
+    risk: "Enemy fire rate rises 15% while you move." },
+  302: { name: "Mirror Boundaries", badge: "MIRROR", glyph: "◇",
+    effect: "Your shots bounce twice, gaining 25% damage on each bounce.",
+    risk: "Hostile shots bounce once. The walls are no longer safe." },
+  303: { name: "Singularity Core", badge: "WELL", glyph: "◎",
+    effect: "A lasting central well pulls in shards. Chain reach +22%; score +35%.",
+    risk: "The well draws shards away from the edges and bends hostile shots." },
+  304: { name: "Glass Protocol", badge: "GLASS", glyph: "✧",
+    effect: "Chains and gates earn 1.75× XP. Every 10 detonations charge shields; gates and bounties drop double gold shards.",
+    risk: "No passive shard absorption. Earn XP through detonations and gates." },
+};
+
 export const CODEX: Record<number, CodexEntry> = {
   // 5 Core Weapons
   1: { id: 1, name: "Prism Lance", tag: "WEAPON", desc: "High-velocity piercing crystal needle." },

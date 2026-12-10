@@ -12,6 +12,8 @@ import { SimBridge, type AudioEvent } from "./wasmBridge";
  *   ?seed=20261209                 -> explicit deterministic run seed
  *   ?act=1|2|3|4                   -> jumps directly into target Act for testing/clips
  *   ?hud=telemetry|clean           -> shows/hides FPS/ENT/WASM telemetry pill
+ *   ?mode=zerogun                  -> starts in the pure physics run mode
+ *   ?contract=time|mirror|well|glass -> previews a signed contract
  *   ?mute=1                        -> starts muted
  */
 
@@ -43,12 +45,21 @@ async function boot(): Promise<void> {
   const botMap: Record<string, number> = { off: 0, casual: 1, balanced: 2, skilled: 3 };
 
   let profile = Object.hasOwn(botMap, botName) ? botMap[botName] : 0;
-  let launched = profile > 0;
+  const contracts: Record<string, number> = { time: 301, mirror: 302, well: 303, glass: 304 };
+  const contractName = params.get("contract") ?? "";
+  const forcedContract = Object.hasOwn(contracts, contractName) ? contracts[contractName] : 0;
+  let zeroGun = params.get("mode") === "zerogun";
+  const actJump = Number(params.get("act") ?? "0");
+  let launched = profile > 0 || zeroGun || forcedContract > 0 || (actJump >= 2 && actJump <= 4);
   let runSeed = initialSeed;
   let runChassis = 0;
-  sim.init(runSeed, runChassis);
-  if (launched) sim.setBotMode(profile);
-  const actJump = Number(params.get("act") ?? "0");
+  const initRun = () => {
+    sim.init(runSeed, runChassis);
+    sim.setRunMode(Number(zeroGun));
+    sim.setBotMode(profile);
+    if (forcedContract && launched) sim.debugSetContract(forcedContract);
+  };
+  initRun();
   if (launched && actJump >= 2 && actJump <= 4) sim.debugJumpWave(actJump);
   const prestep = Number(params.get("prestep") ?? "0");
   if (launched && prestep > 0) {
@@ -62,8 +73,7 @@ async function boot(): Promise<void> {
   const restart = (seed = runSeed, chassis = runChassis) => {
     runSeed = seed;
     runChassis = chassis;
-    sim.init(seed, chassis);
-    sim.setBotMode(profile);
+    initRun();
     hud.reset();
     input.clear();
   };
@@ -71,7 +81,8 @@ async function boot(): Promise<void> {
   hudLayer.classList.toggle("hidden", !launched);
   hud.setFlightVisible(launched);
   const arcadeSeed = () => hasSeed ? requestedSeed : crypto.getRandomValues(new Uint32Array(1))[0];
-  const menu = new LaunchMenu(!launched, arcadeSeed, (seed, chassis) => {
+  const menu = new LaunchMenu(!launched, arcadeSeed, (seed, chassis, physicsOnly) => {
+    zeroGun = physicsOnly;
     audio.unlock(); // AudioContext must be resumed inside the user gesture.
     launched = true;
     hudLayer.classList.remove("hidden");
@@ -136,7 +147,7 @@ async function boot(): Promise<void> {
     } else if (!paused && !menu.codexOpen && sim.readHud().phase === 2) {
       if (e.key === "1") sim.chooseUpgrade(0);
       else if (e.key === "2") sim.chooseUpgrade(1);
-      else if (e.key === "3") sim.chooseUpgrade(2);
+      else if (e.key === "3" && sim.readUpgradeChoices()[0]?.kind !== 3) sim.chooseUpgrade(2);
     }
   });
 
@@ -168,6 +179,10 @@ async function boot(): Promise<void> {
         maxChain: h.maxChainRecord,
         openGate: sim.readArenaEventBits() & 1,
         bountySec: sim.readArenaEventBits() >>> 1,
+        mode: Number(zeroGun),
+        contractBits: sim.readContractBits(),
+        pullEnergy: sim.readPullEnergy(),
+        buildBits: sim.readBuildBits(),
         activeEnemies: h.activeEnemies,
         activeShards: h.activeShards,
         activeBullets: h.activeBullets,
@@ -220,7 +235,7 @@ async function boot(): Promise<void> {
     smoothAct += (h.act - smoothAct) * Math.min(1, rawDt * 1.8);
     input.setCameraShake(h.cameraShakeX, h.cameraShakeY);
     audio.updateScore(h.act, h.multiplier, paused || !launched || menu.codexOpen || (h.phase !== 1 && h.phase !== 5));
-    if (launched) hud.updateDeck(h, profile > 0, sim.readBuildBits(), sim.readArenaEventBits());
+    if (launched) hud.updateDeck(h, profile > 0, zeroGun, sim.readBuildBits(), sim.readArenaEventBits(), sim.readContractBits(), sim.readPullEnergy());
     const lattice = sim.getLatticeVertsSlice();
     const inst = sim.getInstancesSlice();
     renderer.render(

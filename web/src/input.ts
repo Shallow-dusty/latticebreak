@@ -3,6 +3,7 @@ import { ARENA_H, ARENA_W } from "./wasmBridge";
 export const INPUT_SNAP = 1 << 0;
 export const INPUT_MANUAL_AIM = 1 << 1;
 export const INPUT_FIRE_HOLD = 1 << 2;
+export const INPUT_PULL = 1 << 3;
 
 export interface PolledInput {
   moveX: number;
@@ -17,6 +18,8 @@ export class InputController {
   private snapQueued = false;
   private manualAim = false;
   private mouseDown = false;
+  private rightDown = false;
+  private padSnapDown = false;
   private aimX = ARENA_W * 0.5;
   private aimY = ARENA_H * 0.5;
 
@@ -37,8 +40,8 @@ export class InputController {
       if (e.target instanceof HTMLElement && e.target.matches("button, input") &&
           (code === "Space" || code === "Tab" || code.startsWith("Arrow"))) return;
       this.keys.add(code);
-      if (code === "Space" || code === "ShiftLeft" || code === "ShiftRight") {
-        this.snapQueued = true;
+      if (code === "Space") {
+        if (!e.repeat) this.snapQueued = true;
         e.preventDefault();
       } else if (code === "Tab") {
         this.manualAim = !this.manualAim;
@@ -56,14 +59,15 @@ export class InputController {
     });
 
     const track = (e: MouseEvent) => { this.aimClient = [e.clientX, e.clientY]; };
-    canvas.addEventListener("mousemove", track);
+    window.addEventListener("mousemove", track);
 
     canvas.addEventListener("mousedown", (e) => {
       if (!this.enabled()) return;
       track(e);
       this.notifyInteract();
       if (e.button === 2) {
-        this.snapQueued = true;
+        this.rightDown = true;
+        e.preventDefault();
       } else if (e.button === 0) {
         this.mouseDown = true;
         this.manualAim = true;
@@ -72,6 +76,7 @@ export class InputController {
 
     window.addEventListener("mouseup", (e) => {
       if (e.button === 0) this.mouseDown = false;
+      if (e.button === 2) this.rightDown = false;
     });
 
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -84,6 +89,7 @@ export class InputController {
     this.keys.clear();
     this.snapQueued = false;
     this.mouseDown = false;
+    this.rightDown = false;
   }
 
   private notifyInteract(): void {
@@ -106,7 +112,7 @@ export class InputController {
       flags |= INPUT_SNAP;
       this.snapQueued = false;
     }
-    if (this.manualAim) flags |= INPUT_MANUAL_AIM;
+    if (this.rightDown || this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) flags |= INPUT_PULL;
     if (this.mouseDown) flags |= INPUT_FIRE_HOLD;
 
     // Optional Gamepad polling
@@ -115,10 +121,14 @@ export class InputController {
     if (gp) {
       if (Math.abs(gp.axes[0]) > 0.18) mx = gp.axes[0];
       if (Math.abs(gp.axes[1]) > 0.18) my = gp.axes[1];
-      if (gp.buttons[0]?.pressed || gp.buttons[7]?.pressed) flags |= INPUT_SNAP;
+      if (gp.buttons[1]?.pressed || gp.buttons[6]?.pressed) flags |= INPUT_PULL;
     }
+    const padSnap = !!(gp?.buttons[0]?.pressed || gp?.buttons[7]?.pressed);
+    if (padSnap && !this.padSnapDown) flags |= INPUT_SNAP;
+    this.padSnapDown = padSnap;
 
-    if (this.aimClient && this.manualAim) {
+    if (this.manualAim || (this.aimClient && flags & INPUT_PULL)) flags |= INPUT_MANUAL_AIM;
+    if (this.aimClient && flags & INPUT_MANUAL_AIM) {
       const rect = this.canvas.getBoundingClientRect();
       const project = (position: number, origin: number, extent: number, logical: number, shake: number) =>
         Math.min(logical, Math.max(0, ((position - origin) / Math.max(1, extent)) * logical - shake));

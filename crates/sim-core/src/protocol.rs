@@ -14,6 +14,7 @@ pub enum ShapeId {
     OctagonVortex = 6,   // Shard Siphon
     ShockRing = 7,       // Expanding chain detonation ring / snap halo
     TelegraphBeam = 8,   // >=600ms crimson lock-on dashed laser preview
+    MirrorEdge = 9,      // Thin Layer 1 arena boundary
 }
 
 /// Bitflags packed into `GpuInstance.shape_flags` (bits 8..15).
@@ -21,6 +22,7 @@ pub const FLAG_WHITE_CORE: u32 = 1 << 8;     // Lethal Tier-3 white-hot center
 pub const FLAG_HOLLOW: u32 = 1 << 9;         // Ring / wireframe silhouette
 pub const FLAG_DASHED: u32 = 1 << 10;        // Telegraph dashed ray or orbit ring
 pub const FLAG_HIT_FLASH: u32 = 1 << 11;     // Brief white damage flash
+pub const FLAG_FRACTURE: u32 = 1 << 14;      // Lattice-pull strand or rotating well ring
 
 #[inline]
 pub const fn pack_shape_flags(shape: ShapeId, flags: u32, layer: u32) -> u32 {
@@ -46,6 +48,7 @@ pub struct GpuInstance {
 pub const INPUT_SNAP: u32 = 1 << 0;
 pub const INPUT_MANUAL_AIM: u32 = 1 << 1;
 pub const INPUT_FIRE_HOLD: u32 = 1 << 2;
+pub const INPUT_PULL: u32 = 1 << 3;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
@@ -117,6 +120,7 @@ pub enum AudioEventKind {
     BossBreak = 10,
     GateShattered = 11,
     BountyHarvested = 12,
+    LatticePull = 13,
 }
 
 #[repr(C)]
@@ -132,7 +136,7 @@ pub struct AudioEvent {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct UpgradeChoice {
     pub item_id: u32,          // Maps to BuildItemId in builds.rs & web codex
-    pub kind: u32,             // 0 = Weapon, 1 = Module, 2 = Resonance Evolution
+    pub kind: u32,             // 0 = Weapon, 1 = Module, 2 = Resonance Evolution, 3 = Contract
     pub next_rank: u32,
     pub synergy_partner: u32,  // 0 = none, else item_id that triggers a Resonance Evolution!
     pub evolution_id: u32,     // 0 = none, else resulting Evolution ID

@@ -4,8 +4,8 @@
 use crate::builds::*;
 use crate::config::{ARENA_H, ARENA_W, PLAYER_SNAP_DIST};
 use crate::entities::EnemyKind;
-use crate::protocol::{InputFrame, INPUT_MANUAL_AIM, INPUT_SNAP};
-use crate::world::{monolith_warning_ticks, World, LANCER_DASH_LENGTH, MONOLITH_DASH_LENGTH};
+use crate::protocol::{InputFrame, INPUT_MANUAL_AIM, INPUT_PULL, INPUT_SNAP};
+use crate::world::{monolith_warning_ticks, RunMode, World, LANCER_DASH_LENGTH, MONOLITH_DASH_LENGTH};
 
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +50,8 @@ pub fn compute_bot_input(w: &World, profile: BotProfile) -> InputFrame {
     }
     let (px, py) = (w.player_x, w.player_y);
     let skilled = profile == BotProfile::Skilled;
+    let zero_gun = w.run_mode == RunMode::ZeroGun;
+    let physics = skilled && zero_gun;
     let casual = profile == BotProfile::Casual;
     let reach = if skilled { 400.0 } else { 310.0 };
     let mut cells = [(0_u16, 0.0_f32, 0.0_f32); 48];
@@ -118,7 +120,7 @@ pub fn compute_bot_input(w: &World, profile: BotProfile) -> InputFrame {
             aim = (x, y);
         }
         let r = w.enemies.radius[i] + if skilled { 30.0 } else { 23.0 };
-        if d2 < (r + 12.0).powi(2) {
+        if d2 < (r + if physics { 62.0 } else { 12.0 }).powi(2) {
             imminent = true;
         }
         objective_unsafe |= skilled && d2 < (r + 28.0).powi(2);
@@ -210,7 +212,7 @@ pub fn compute_bot_input(w: &World, profile: BotProfile) -> InputFrame {
                 }
             }
         }
-        let mut nearest = 740.0_f32.powi(2);
+        let mut nearest = if zero_gun { f32::INFINITY } else { 740.0_f32.powi(2) };
         for g in w.arena_events.gates.iter().filter(|g| g.expires > w.tick) {
             let (dx, dy) = (g.x - px, g.y - py);
             let d2 = dx * dx + dy * dy;
@@ -229,7 +231,8 @@ pub fn compute_bot_input(w: &World, profile: BotProfile) -> InputFrame {
             (py + dy * 104.0).clamp(24.0, ARENA_H - 24.0),
         );
         let wall = ex.min(ARENA_W - ex).min(ey.min(ARENA_H - ey));
-        let mut score = 1.9 * (dx * desired.0 + dy * desired.1) + wall.min(148.0) * 0.016;
+        let mut score = 1.9 * (dx * desired.0 + dy * desired.1)
+            + wall.min(if physics { 180.0 } else { 148.0 }) * if physics { 0.024 } else { 0.016 };
         for &(x, y, vx, vy, r) in &threat[..count] {
             let (rx, ry) = (px - x, py - y);
             let (vx, vy) = ((ex - px) * 3.08 - vx, (ey - py) * 3.08 - vy);
@@ -237,7 +240,7 @@ pub fn compute_bot_input(w: &World, profile: BotProfile) -> InputFrame {
                 .clamp(0.045, if skilled { 0.38 } else { 0.29 });
             let sep2 = (rx + vx * closest).powi(2) + (ry + vy * closest).powi(2);
             let end2 = (ex - x).powi(2) + (ey - y).powi(2);
-            score -= 3.2 * (r * r / (sep2 + 0.7 * r * r)) + 0.7 * (r * r / (end2 + r * r));
+            score -= (if physics { 4.2 } else { 3.2 }) * (r * r / (sep2 + 0.7 * r * r)) + 0.7 * (r * r / (end2 + r * r));
         }
         if score > best {
             best = score;
@@ -251,12 +254,12 @@ pub fn compute_bot_input(w: &World, profile: BotProfile) -> InputFrame {
             && if casual {
                 w.hp <= 2 && best < -9.25
             } else {
-                best < -2.7
+                best < if physics { -1.2 } else { -2.7 }
             };
         if emergency {
             flags |= INPUT_SNAP;
         }
-        let min_seeds = if skilled { 6 } else { 16 };
+        let min_seeds = if skilled && zero_gun { 4 } else if skilled { 6 } else { 16 };
         if !casual && nearby_shards >= min_seeds && (!skilled || w.tick % 5 == 0 || emergency) {
             let mut best_snap = 0;
             let mut snap_dir = heading;
@@ -288,10 +291,38 @@ pub fn compute_bot_input(w: &World, profile: BotProfile) -> InputFrame {
                 }
             }
             if best_snap >= min_seeds
-                && (nearby_shards >= if skilled { 15 } else { 19 } || emergency)
+                && (nearby_shards >= if zero_gun && skilled { 5 } else if skilled { 15 } else { 19 } || emergency)
             {
                 flags |= INPUT_SNAP;
                 heading = snap_dir;
+            }
+        }
+    }
+
+    if skilled && !objective_unsafe && flags & INPUT_SNAP == 0 {
+        let hold = w.fracture.pull_hold_ticks;
+        if (1..22).contains(&hold) {
+            aim = w.fracture.pull_anchor;
+            flags |= INPUT_PULL;
+        } else if hold == 0 && w.tick % 12 == 0 && w.snap_cooldown <= 38
+            && w.pull_energy > 0.36 && (if zero_gun { 4..=16 } else { 6..=19 }).contains(&nearby_shards)
+        {
+            let mut spread_count = 0;
+            let mut sum = (0.0, 0.0);
+            for i in 0..w.shards.len {
+                let (x, y) = (w.shards.x[i], w.shards.y[i]);
+                let d2 = (x - px).powi(2) + (y - py).powi(2);
+                if w.shards.state[i] != 2 && (105.0_f32.powi(2)..320.0_f32.powi(2)).contains(&d2) {
+                    sum.0 += x;
+                    sum.1 += y;
+                    spread_count += 1;
+                }
+            }
+            if spread_count >= 4 {
+                let n = spread_count as f32;
+                let (dx, dy) = norm(sum.0 / n - px, sum.1 / n - py);
+                aim = (px + dx * 177.0, py + dy * 177.0);
+                flags |= INPUT_PULL;
             }
         }
     }
@@ -320,6 +351,11 @@ pub fn choose_bot_upgrade(world: &World, profile: BotProfile) -> u32 {
         let base = match c.item_id {
             0 => -1000,
             201..=208 => 200,
+            CONTRACT_WELL => 185,
+            CONTRACT_GLASS if world.run_mode == RunMode::ZeroGun => 190,
+            CONTRACT_MIRROR => 155,
+            CONTRACT_TIME => 135,
+            CONTRACT_GLASS => 115,
             WPN_PRISM_LANCE => 90,
             WPN_PULSE_MORTAR => 78,
             WPN_ARC_WHIP => 75,

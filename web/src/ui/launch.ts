@@ -27,9 +27,9 @@ export class LaunchMenu {
   private readonly chassisCards = this.title.querySelectorAll<HTMLButtonElement>("[data-chassis]");
   private readonly modeCards = this.title.querySelectorAll<HTMLButtonElement>("[data-mode]");
   private readonly data = saved();
-  private mode: "arcade" | "daily" = "arcade";
+  private mode: "arcade" | "zerogun" | "daily" = "arcade";
 
-  constructor(visible: boolean, arcadeSeed: () => number, onLaunch: (seed: number, chassis: number) => void) {
+  constructor(visible: boolean, arcadeSeed: () => number, onLaunch: (seed: number, chassis: number, zeroGun: boolean) => void) {
     // Calendar input selects a seed before a run; it never advances the simulation.
     const daily = Number(new Date().toISOString().slice(0, 10).replaceAll("-", ""));
     document.querySelector("#recipes")!.innerHTML = recipes.map(([a,b,evo], i) => `
@@ -46,7 +46,8 @@ export class LaunchMenu {
     });
     this.modeCards.forEach((card) => {
       card.onclick = () => {
-        this.mode = card.dataset.mode === "daily" ? "daily" : "arcade";
+        const mode = card.dataset.mode;
+        this.mode = mode === "daily" || mode === "zerogun" ? mode : "arcade";
         this.updateSelection();
       };
     });
@@ -58,7 +59,7 @@ export class LaunchMenu {
       this.data.visited |= 1 << this.data.chassis;
       try { localStorage.setItem("latticebreak.demo", JSON.stringify(this.data)); } catch { /* private embed */ }
       this.setVisible(false);
-      onLaunch(this.mode === "daily" ? daily : arcadeSeed(), this.data.chassis);
+      onLaunch(this.mode === "daily" ? daily : arcadeSeed(), this.data.chassis, this.mode === "zerogun");
     };
   }
 

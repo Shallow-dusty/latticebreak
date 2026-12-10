@@ -44,22 +44,18 @@ impl WaveDirector {
         }
     }
 
-    pub fn step(&mut self, tick: u32, endless: bool, enemies: &mut EnemyPool, rng: &mut Rng) {
+    pub fn step(&mut self, tick: u32, endless: bool, wave_scale: f32, enemies: &mut EnemyPool, rng: &mut Rng) {
         let sec = tick as f32 * FIXED_DT;
         let m = sec / 60.0;
 
-        self.act = if endless {
-            5
-        } else if m < 2.0 {
-            1
-        } else if m < 4.0 {
-            2
-        } else if m < 6.5 {
-            3
-        } else if m <= 8.0 {
-            4
-        } else {
-            5 // Endless Overclock
+        self.act = if endless { 5 } else {
+            match tick {
+                0..=7199 => 1,
+                7200..=14399 => 2,
+                14400..=21599 => 3,
+                21600..=28800 => 4,
+                _ => 5,
+            }
         };
 
         // Boss milestones run before regular waves and retry if the fixed pool is full.
@@ -109,7 +105,7 @@ impl WaveDirector {
         } else {
             spawn_rate
         };
-        self.spawn_accum += spawn_rate * FIXED_DT;
+        self.spawn_accum += spawn_rate * FIXED_DT * wave_scale;
         while self.spawn_accum >= 1.0 {
             self.spawn_accum -= 1.0;
             let (sx, sy) = Self::random_perimeter_point(rng);

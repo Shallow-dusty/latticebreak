@@ -2,6 +2,15 @@
 
 All notable project milestones are recorded here. Pending items live in [ROADMAP.md](ROADMAP.md); current verified boundaries live in [STATUS.md](STATUS.md).
 
+## [0.4.0] — 2026-12-10 (Milestone M3 · Active Lattice Physics, Fracture Contracts & Zero-Gun Mode)
+
+### Added & Improved
+- **Active Lattice Pull & Slingshot (`fracture.rs`, `input.ts`, `render_pack.rs`, `synthAudio.ts`)**: Added `INPUT_PULL = 1 << 3` (hold Right-Click or `Shift`; `Space` remains `Phase-Snap`), creating a live elastic gravity well within `320px` that implodes the `WarpingLattice`, herds shards into dense bomb clusters, pulls light enemies, bends enemy bullets without accelerating them, and triggers a slingshot snap-back shockwave + `AudioEventKind::LatticePull = 13` on release; rendered with a Layer-2 cyan tether beam, counter-rotating cursor rings, and bottom `PULL` energy bar.
+- **Act-Transition Fracture Contracts (`fracture.rs`, `hud.ts`, `codexData.ts`)**: Added 2-choice arena-rule mutations at Act II/III/IV transitions reusing `GamePhase::LevelUp` + `UpgradeChoice(kind = 3)` with zero ABI breakage (`301 STATIC BULLET-TIME`, `302 MIRROR BOUNDARIES`, `303 SINGULARITY CORE`, `304 GLASS PROTOCOL`), exposed via `sim_contract_bits()` and `?contract=time|mirror|well|glass`, with sleek bottom contract badges (`TIME` / `MIRROR` / `WELL` / `GLASS`).
+- **Distinct Chassis Playstyles (`builds.rs`, `fracture.rs`, `world.rs`)**: `Aether-Vortex` gains `+40%` pull radius / `+55%` pull force / `+50%` pull energy + slicing damage from high-speed herded shards; `Glass-Edge` instantly resets `Phase-Snap` cooldown on any `>= 4` shard chain or Refraction Gate shatter.
+- **Selectable `ZERO-GUN` Pure-Physics Mode (`world.rs`, `arena_events.rs`, `launch.ts`, `main.ts`)**: Added `RunMode::ZeroGun` (`sim_set_run_mode`, `?mode=zerogun`) as a 3rd Title Screen mode pill (`8:00 ARCADE · ZERO-GUN · DAILY SEED`), disabling all guns & gun upgrades while accelerating Refraction Gates (up to 3 active), spawning ambient shard pods, boosting Lattice Pull, and adapting `Skilled` Bot steering.
+- **Verification**: Expanded Rust test suite to **26/26 PASS**, verified 60-run Monte Carlo balance (`Casual 20%`, `Balanced 55%`, `Skilled 95%`, `0` NaN), `59.1 KB` gzip WASM, `510 KB` itch.io ZIP, and 4-scene live CDP Chrome captures with `0` console/page/WebGL errors.
+
 ## [0.3.1] — 2026-12-09 (Milestone M2.5 · Readability, First-Minute Loop & Boss Presence)
 
 ### Added & Improved

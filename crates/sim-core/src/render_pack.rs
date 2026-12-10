@@ -6,16 +6,17 @@
 //!   Layer 3: Enemies, Bosses, >=600ms Telegraphs & White-Core Crimson Bullets (Tier 3 HIGHEST!)
 
 use crate::arena_events::{ArenaEvents, BOUNTY_R, EVENT_LIFE, GATE_HALF};
-use crate::builds::EVO_SUPERCRITICAL_HALO;
+use crate::builds::{CONTRACT_MIRROR, CONTRACT_WELL, EVO_SUPERCRITICAL_HALO};
 use crate::combat::{ring_position, EVENT_SHIELD_RADIUS, MORTAR, SAW_RADIUS, SINGULARITY};
 use crate::config::{
     rgba, COL_BOSS_CORE, COL_ENEMY_DRIFTER, COL_ENEMY_SIPHON, COL_ENEMY_SPLITTER,
     COL_FRIENDLY_BOLT, COL_PLAYER_CORE, COL_SHARD_ARMED, COL_SHARD_DORMANT, COL_THREAT_CRIMSON,
-    FIXED_DT, MAX_GPU_INSTANCES, MAX_PARTICLES, PLAYER_GRAZE_R, PLAYER_VISUAL_R,
+    ARENA_H, ARENA_W, FIXED_DT, MAX_GPU_INSTANCES, MAX_PARTICLES, PLAYER_GRAZE_R, PLAYER_VISUAL_R,
 };
 use crate::entities::EnemyKind;
+use crate::fracture::WELL_CENTER;
 use crate::protocol::{
-    pack_shape_flags, GpuInstance, ShapeId, FLAG_DASHED, FLAG_HIT_FLASH, FLAG_HOLLOW,
+    pack_shape_flags, GpuInstance, ShapeId, FLAG_DASHED, FLAG_FRACTURE, FLAG_HIT_FLASH, FLAG_HOLLOW,
     FLAG_WHITE_CORE,
 };
 use crate::trails::SNAP_SLASH_TICKS;
@@ -24,9 +25,9 @@ use crate::world::{
     ORBITER_CHARGE_TICKS,
 };
 
-const PLAYER_INSTANCES: usize = 8;
+const PLAYER_INSTANCES: usize = 11; // Includes the pull strand and two rings.
 const MAX_SNAP_LINKS: usize = 96;
-const ARENA_EVENT_INSTANCES: usize = 9; // Two three-piece gates and one three-piece bounty.
+const ARENA_EVENT_INSTANCES: usize = 18; // Three gates, bounty, four walls and two well rings.
 
 #[inline]
 fn push_inst(buf: &mut [GpuInstance], len: &mut usize, inst: GpuInstance) {
@@ -38,6 +39,9 @@ fn push_inst(buf: &mut [GpuInstance], len: &mut usize, inst: GpuInstance) {
 
 pub fn pack_world_instances(world: &mut World) {
     let mut n = 0usize;
+    let mirror = world.has_contract(CONTRACT_MIRROR);
+    let well = world.has_contract(CONTRACT_WELL);
+    let hop_radius = world.chain_hop_radius();
     // Reserve room for every lethal object even if lower layers saturate.
     let threats = world.enemies.len
         + (0..world.bullets.len)
@@ -105,6 +109,24 @@ pub fn pack_world_instances(world: &mut World) {
     let buf = &mut world.gpu_instances[..link_cap];
     let pulse = (world.tick as f32 * 0.14).sin() * 0.5 + 0.5;
     pack_arena_events(&world.arena_events, world.tick, pulse, buf, &mut n);
+    if mirror {
+        let corners = [(6.0, 6.0), (ARENA_W - 6.0, 6.0), (ARENA_W - 6.0, ARENA_H - 6.0), (6.0, ARENA_H - 6.0)];
+        for i in 0..4 {
+            let (x, y) = corners[i];
+            let (ex, ey) = corners[(i + 1) % 4];
+            let (dx, dy) = (ex - x, ey - y);
+            push_inst(buf, &mut n, GpuInstance {
+                x, y, rot: dy.atan2(dx), scale: dx.hypot(dy),
+                rgba_packed: rgba(0x86, 0xE9, 0xD7, 0x5C),
+                shape_flags: pack_shape_flags(ShapeId::MirrorEdge, 0, 1),
+                glow_param: 0.0,
+                aux_param: 0.0,
+            });
+        }
+    }
+    if well {
+        pack_well(buf, &mut n, WELL_CENTER, world.tick, 1, 65.0, 0.0);
+    }
     for (trail, life, peak, flash) in [
         (&world.trail.history[..], 10, 74.0, false),
         (&world.trail.snap_path[..], 15, 170.0, true),
@@ -155,7 +177,7 @@ pub fn pack_world_instances(world: &mut World) {
             &world.shards,
             (world.player_x, world.player_y),
             world.loadout.snap_radius(),
-            world.loadout.chain_hop_radius(),
+            hop_radius,
             pulse,
             &mut world.gpu_instances[..shard_cap],
             &mut n,
@@ -270,6 +292,18 @@ pub fn pack_world_instances(world: &mut World) {
     }
     // Anchor, rings and the slash always have room, even if lower layers saturate.
     let buf = &mut world.gpu_instances[..player_cap];
+    if world.fracture.pull_hold_ticks > 0 {
+        let anchor = world.fracture.pull_anchor;
+        let (dx, dy) = (anchor.0 - px, anchor.1 - py);
+        push_inst(buf, &mut n, GpuInstance {
+            x: px, y: py, rot: dy.atan2(dx), scale: dx.hypot(dy),
+            rgba_packed: rgba(0x73, 0xF3, 0xF1, 0xDA),
+            shape_flags: pack_shape_flags(ShapeId::TelegraphBeam, FLAG_FRACTURE, 2),
+            glow_param: 1.12,
+            aux_param: world.tick as f32 * 0.15,
+        });
+        pack_well(buf, &mut n, anchor, world.tick, 2, 49.0, world.fracture.pull_hold_ticks as f32);
+    }
     if world.multiplier >= 25.0 && world.loadout.has_evolution(EVO_SUPERCRITICAL_HALO) {
         push_inst(
             buf,
@@ -514,6 +548,7 @@ fn pack_player(world: &mut World, n: &mut usize, cap: usize, primed: bool, pulse
         },
     );
 
+    let breath = (1.0 - world.fracture.time_scale) * (0.5 + 0.5 * (tick as f32 * 0.065).sin());
     let (ax, ay) = ring_position(x, y, aim, 0.86 * PLAYER_VISUAL_R);
     for (x, y, shape, flags, scale, color, glow, aux) in [
         (
@@ -523,7 +558,7 @@ fn pack_player(world: &mut World, n: &mut usize, cap: usize, primed: bool, pulse
             FLAG_HOLLOW,
             PLAYER_GRAZE_R,
             rgba(0x5E, 0xEA, 0xD4, 0xC8),
-            0.42,
+            0.42 + 1.0 * breath,
             0.048,
         ),
         (
@@ -730,6 +765,24 @@ fn pack_arena_events(
                 },
             );
         }
+    }
+}
+
+fn pack_well(buf: &mut [GpuInstance], n: &mut usize, (x, y): (f32, f32), tick: u32, layer: u32, scale: f32, held: f32) {
+    let t = tick as f32;
+    let contraction = 0.88 + 0.12 * (-held * 0.09).exp();
+    for (radius, turn, color) in [
+        (scale, t * 0.039, rgba(0x60, 0xEB, 0xEC, 0xD9)),
+        (scale * 0.64, -t * 0.058, rgba(0xB0, 0x7D, 0xFF, 0xE0)),
+    ] {
+        push_inst(buf, n, GpuInstance {
+            x, y, rot: turn,
+            scale: radius * contraction,
+            rgba_packed: color,
+            shape_flags: pack_shape_flags(ShapeId::ShockRing, FLAG_HOLLOW | FLAG_FRACTURE, layer),
+            glow_param: 0.79,
+            aux_param: 0.034,
+        });
     }
 }
 

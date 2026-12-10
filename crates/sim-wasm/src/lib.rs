@@ -5,7 +5,7 @@ use core::cell::UnsafeCell;
 use sim_core::bot::BotProfile;
 use sim_core::builds::ChassisId;
 use sim_core::protocol::{AudioEvent, GpuInstance, HudSnapshot, InputFrame, UpgradeChoice};
-use sim_core::world::World;
+use sim_core::world::{RunMode, World};
 
 struct WorldSlot(UnsafeCell<Option<World>>);
 unsafe impl Sync for WorldSlot {}
@@ -68,6 +68,26 @@ pub extern "C" fn sim_debug_jump_wave(act: u32) {
 #[no_mangle]
 pub extern "C" fn sim_debug_spawn_shard_cluster(x: f32, y: f32, count: u32) {
     world_mut().debug_spawn_shard_cluster(x, y, count);
+}
+
+#[no_mangle]
+pub extern "C" fn sim_set_run_mode(mode: u32) {
+    world_mut().set_run_mode(if mode == 1 { RunMode::ZeroGun } else { RunMode::Arcade });
+}
+
+#[no_mangle]
+pub extern "C" fn sim_contract_bits() -> u32 {
+    world_mut().contract_bits()
+}
+
+#[no_mangle]
+pub extern "C" fn sim_pull_energy() -> f32 {
+    world_mut().pull_energy
+}
+
+#[no_mangle]
+pub extern "C" fn sim_debug_set_contract(id: u32) {
+    world_mut().debug_set_contract(id);
 }
 
 /// Five three-bit weapon ranks followed by the eight equipped evolution bits.
