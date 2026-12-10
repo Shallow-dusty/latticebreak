@@ -1,0 +1,18 @@
+[2026-12-10T07:25:04.286Z] [title] WebGL UNMASKED_RENDERER_WEBGL: ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Tesla T4 (0x00001EB8)), NVIDIA) | {"renderer":"WebKit WebGL","vendor":"WebKit","version":"WebGL 2.0 (OpenGL ES 3.0 Chromium)","unmaskedRenderer":"ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Tesla T4 (0x00001EB8)), NVIDIA)","unmaskedVendor":"Google Inc. (NVIDIA)","glError":0,"contextLost":false}
+[2026-12-10T07:25:12.299Z] [act1] mark launch at 651ms
+[2026-12-10T07:25:13.826Z] [act1] mark fireDown at 2178ms
+[2026-12-10T07:25:16.631Z] [act1] mark fireUp at 4983ms
+[2026-12-10T07:25:16.656Z] [act1] mark pullDown at 5008ms
+[2026-12-10T07:25:17.806Z] [act1] keyframe 02-act1-pull.png mid-pull pullEnergy=0.62395840883255 shards=8
+[2026-12-10T07:25:18.660Z] [act1] mark pullUp at 7012ms
+[2026-12-10T07:25:18.879Z] [act1] mark snap at 7231ms
+[2026-12-10T07:25:18.943Z] [act1] highlight at 7291ms tick 402
+[2026-12-10T07:25:19.043Z] [act1] after snap maxChain=14
+[2026-12-10T07:25:19.051Z] [act1] mark autoAim at 7403ms
+[2026-12-10T07:25:39.869Z] [zerogun] highlight at 10768ms tick 1611
+[2026-12-10T07:25:43.381Z] [zerogun] keyframe 03-zerogun.png at 14071ms
+[2026-12-10T07:25:59.920Z] [act2-well] keyframe 04-act2-well.png at 9127ms
+[2026-12-10T07:26:06.707Z] [act2-well] highlight at 16247ms tick 8650
+[2026-12-10T07:26:16.139Z] [act4] keyframe 05-act4-boss.png at 4012ms
+[2026-12-10T07:26:37.449Z] [act4] highlight at 25605ms tick 25216
+[2026-12-10T07:26:58.432Z] [act4] VICTORY at 46603ms tick 26445
